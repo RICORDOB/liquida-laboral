@@ -52,16 +52,16 @@ describe('liquidación definitiva', () => {
   it('calcula un año completo con salario mínimo 2026 y auxilio de transporte', () => {
     const resultado = calcularLiquidacion(crearEntrada())
 
-    expect(resultado.diasTotales).toBe(365)
+    expect(resultado.diasTotales).toBe(360)
     expect(resultado.auxilioAplica).toBe(true)
     expect(resultado.basePrestaciones).toBe(2_000_000)
 
-    expect(concepto(resultado, 'cesantias')?.valor).toBe(2_027_778)
-    expect(concepto(resultado, 'intereses_cesantias')?.valor).toBe(246_713)
-    expect(concepto(resultado, 'prima')?.valor).toBe(1_022_222)
-    expect(concepto(resultado, 'vacaciones')?.valor).toBe(887_612)
-    expect(resultado.totalDevengado).toBe(4_184_325)
-    expect(resultado.netoPagar).toBe(4_184_325)
+    expect(concepto(resultado, 'cesantias')?.valor).toBe(2_000_000)
+    expect(concepto(resultado, 'intereses_cesantias')?.valor).toBe(240_000)
+    expect(concepto(resultado, 'prima')?.valor).toBe(1_000_000)
+    expect(concepto(resultado, 'vacaciones')?.valor).toBe(875_453)
+    expect(resultado.totalDevengado).toBe(4_115_453)
+    expect(resultado.netoPagar).toBe(4_115_453)
   })
 
   it('liquida salario mínimo por año (2024 completo, año bisiesto)', () => {
@@ -75,12 +75,12 @@ describe('liquidación definitiva', () => {
       }),
     )
 
-    expect(resultado.diasTotales).toBe(366)
+    expect(resultado.diasTotales).toBe(360)
     expect(resultado.salarioOrdinario).toBe(1_300_000)
     expect(resultado.auxilio).toBe(162_000)
-    expect(concepto(resultado, 'cesantias')?.valor).toBe(1_486_367)
-    expect(concepto(resultado, 'intereses_cesantias')?.valor).toBe(181_337)
-    expect(concepto(resultado, 'prima')?.valor).toBe(747_244)
+    expect(concepto(resultado, 'cesantias')?.valor).toBe(1_462_000)
+    expect(concepto(resultado, 'intereses_cesantias')?.valor).toBe(175_440)
+    expect(concepto(resultado, 'prima')?.valor).toBe(731_000)
     expect(concepto(resultado, 'cesantias')?.detalle?.length).toBe(1)
   })
 
@@ -95,11 +95,11 @@ describe('liquidación definitiva', () => {
       }),
     )
 
-    expect(resultado.diasTotales).toBe(731)
+    expect(resultado.diasTotales).toBe(720)
     expect(resultado.salarioOrdinario).toBe(1_423_500) // SMMLV del año de retiro
-    expect(concepto(resultado, 'cesantias')?.valor).toBe(3_132_416)
-    expect(concepto(resultado, 'intereses_cesantias')?.valor).toBe(381_606)
-    expect(concepto(resultado, 'vacaciones')?.valor).toBe(1_445_248)
+    expect(concepto(resultado, 'cesantias')?.valor).toBe(3_085_500)
+    expect(concepto(resultado, 'intereses_cesantias')?.valor).toBe(370_260)
+    expect(concepto(resultado, 'vacaciones')?.valor).toBe(1_423_500)
     expect(concepto(resultado, 'cesantias')?.detalle?.length).toBe(2)
   })
 
@@ -115,10 +115,10 @@ describe('liquidación definitiva', () => {
       }),
     )
 
-    expect(resultado.diasTotales).toBe(549)
+    expect(resultado.diasTotales).toBe(540)
     // Cesantías por año; los intereses se causan por año (no sobre el total × total).
-    expect(concepto(resultado, 'cesantias')?.valor).toBe(3_050_000)
-    expect(concepto(resultado, 'intereses_cesantias')?.valor).toBe(309_409)
+    expect(concepto(resultado, 'cesantias')?.valor).toBe(3_000_000)
+    expect(concepto(resultado, 'intereses_cesantias')?.valor).toBe(300_000)
     expect(concepto(resultado, 'cesantias')?.detalle?.length).toBe(2)
   })
 
@@ -135,7 +135,7 @@ describe('liquidación definitiva', () => {
       crearEntrada({ contrato, terminacion: { primaJunioPagada: true } }),
     )
 
-    expect(concepto(sinCheck, 'prima')?.valor).toBe(1_005_556)
+    expect(concepto(sinCheck, 'prima')?.valor).toBe(1_000_000)
     expect(concepto(conCheck, 'prima')?.valor).toBe(0)
   })
 
@@ -164,13 +164,13 @@ describe('liquidación definitiva', () => {
       }),
     )
 
-    expect(resultado.diasTotales).toBe(181)
-    expect(concepto(resultado, 'cesantias')?.valor).toBe(2_011_111)
-    expect(concepto(resultado, 'intereses_cesantias')?.valor).toBe(121_337)
-    expect(concepto(resultado, 'prima')?.valor).toBe(2_011_111)
-    expect(concepto(resultado, 'vacaciones')?.valor).toBe(1_005_556)
-    expect(concepto(resultado, 'indemnizacion')?.valor).toBe(2_011_111)
-    expect(resultado.totalDevengado).toBe(7_160_226)
+    expect(resultado.diasTotales).toBe(180)
+    expect(concepto(resultado, 'cesantias')?.valor).toBe(2_000_000)
+    expect(concepto(resultado, 'intereses_cesantias')?.valor).toBe(120_000)
+    expect(concepto(resultado, 'prima')?.valor).toBe(2_000_000)
+    expect(concepto(resultado, 'vacaciones')?.valor).toBe(1_000_000)
+    expect(concepto(resultado, 'indemnizacion')?.valor).toBe(2_000_000)
+    expect(resultado.totalDevengado).toBe(7_120_000)
   })
 
   it('aplica la tabla de 20/15 días para salarios de 10 SMMLV o más', () => {
@@ -187,8 +187,8 @@ describe('liquidación definitiva', () => {
     )
 
     const indemnizacion = concepto(resultado, 'indemnizacion')
-    expect(indemnizacion?.dias).toBeCloseTo(35.42, 2)
-    expect(indemnizacion?.valor).toBe(23_611_111)
+    expect(indemnizacion?.dias).toBeCloseTo(35, 2)
+    expect(indemnizacion?.valor).toBe(23_333_333)
   })
 
   it('calcula contrato a término fijo terminado antes del vencimiento', () => {
@@ -244,9 +244,9 @@ describe('liquidación definitiva', () => {
     expect(concepto(resultado, 'cesantias')).toBeUndefined()
     expect(concepto(resultado, 'intereses_cesantias')).toBeUndefined()
     expect(concepto(resultado, 'prima')).toBeUndefined()
-    expect(concepto(resultado, 'vacaciones')?.valor).toBe(9_748_932)
-    expect(concepto(resultado, 'indemnizacion')?.valor).toBe(16_840_278)
-    expect(resultado.totalDevengado).toBe(26_589_210)
+    expect(concepto(resultado, 'vacaciones')?.valor).toBe(9_615_385)
+    expect(concepto(resultado, 'indemnizacion')?.valor).toBe(16_666_667)
+    expect(resultado.totalDevengado).toBe(26_282_052)
   })
 
   it('excluye cesantías ya consignadas y prima ya pagada', () => {
@@ -260,13 +260,13 @@ describe('liquidación definitiva', () => {
       }),
     )
 
-    expect(concepto(resultado, 'cesantias')?.dias).toBe(181)
-    expect(concepto(resultado, 'cesantias')?.valor).toBe(1_633_573)
-    expect(concepto(resultado, 'intereses_cesantias')?.valor).toBe(98_559)
-    expect(concepto(resultado, 'prima')?.dias).toBe(91)
-    expect(concepto(resultado, 'prima')?.valor).toBe(821_299)
-    expect(concepto(resultado, 'vacaciones')?.valor).toBe(754_167)
-    expect(resultado.totalDevengado).toBe(3_307_598)
+    expect(concepto(resultado, 'cesantias')?.dias).toBe(180)
+    expect(concepto(resultado, 'cesantias')?.valor).toBe(1_624_548)
+    expect(concepto(resultado, 'intereses_cesantias')?.valor).toBe(97_473)
+    expect(concepto(resultado, 'prima')?.dias).toBe(90)
+    expect(concepto(resultado, 'prima')?.valor).toBe(812_274)
+    expect(concepto(resultado, 'vacaciones')?.valor).toBe(750_000)
+    expect(resultado.totalDevengado).toBe(3_284_295)
   })
 
   it('calcula salario y auxilio pendientes con sus deducciones', () => {
@@ -328,8 +328,29 @@ describe('liquidación definitiva', () => {
     expect(concepto(resultado, 'vacaciones')?.base).toBe(17_509_050)
   })
 
-  it('lanza error con fechas inválidas', () => {
-    expect(() =>
+  it('cuenta los meses parciales con convención 30/360 (15/03 a 30/06 = 105 días)', () => {
+    const resultado = calcularLiquidacion(
+      crearEntrada({
+        contrato: {
+          fechaIngreso: '2026-03-15',
+          fechaRetiro: '2026-06-30',
+          salarioBasico: 3_000_000,
+          recibeAuxilioTransporte: false,
+        },
+      }),
+    )
+
+    expect(resultado.diasTotales).toBe(105)
+    expect(concepto(resultado, 'cesantias')?.dias).toBe(105)
+    expect(concepto(resultado, 'cesantias')?.valor).toBe(875_000)
+    expect(concepto(resultado, 'intereses_cesantias')?.valor).toBe(30_625)
+    expect(concepto(resultado, 'prima')?.dias).toBe(105)
+    expect(concepto(resultado, 'prima')?.valor).toBe(875_000)
+    expect(concepto(resultado, 'vacaciones')?.dias).toBe(4.38)
+    expect(concepto(resultado, 'vacaciones')?.valor).toBe(437_500)
+  })
+
+  it('lanza error con fechas inválidas', () => {    expect(() =>
       calcularLiquidacion(
         crearEntrada({ contrato: { fechaRetiro: '2025-12-31' } }),
       ),

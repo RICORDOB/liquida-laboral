@@ -128,7 +128,7 @@ export function ResultadoView({
             {formatDias(resultado.aniosEquivalentes)} años
           </p>
           <p className="mt-0.5 text-[11.5px] text-slate-500">
-            {resultado.diasTotales} días calendario
+            {resultado.diasTotales} días (meses de 30)
           </p>
         </div>
       </div>

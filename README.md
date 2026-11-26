@@ -83,8 +83,9 @@ src/
 
 ## Supuestos de la versión 1
 
-- Los días se cuentan calendario, incluyendo ingreso y retiro; la proporción usa
-  años de 360 días.
+- Los días se cuentan con convención 30/360: mes completo = 30 días y año =
+  360; los meses parciales se cuentan por diferencia de días dentro del mes
+  (p. ej. del 15 al 30 = 15 días).
 - Cesantías y prima se calculan sobre el salario reportado. Si hubo cambios,
   reporta el promedio del último año, o marca «salario mínimo» para que se use el
   SMMLV de cada año.

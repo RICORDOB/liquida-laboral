@@ -85,7 +85,7 @@ const FAQ = [
   {
     pregunta: '¿Cómo se cuenta el tiempo: 360 o 365 días?',
     respuesta:
-      'Para prestaciones sociales la ley usa años de 360 días. La app cuenta los días calendario reales (365 en un año completo) y los divide por 360 para obtener la proporción legal.',
+      'Con la convención 30/360: cada mes completo cuenta 30 días y el año 360. Los meses parciales se cuentan por diferencia de días dentro del mes (del 15 al 30 son 15 días). Así, un año completo son 360 días y un semestre 180.',
   },
   {
     pregunta: '¿Cómo liquido un contrato que empezó en un año y terminó en otro con salario mínimo?',

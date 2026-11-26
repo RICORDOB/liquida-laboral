@@ -1,4 +1,11 @@
-import { anioDe, diffDiasInclusivo, fechaValida, inicioSemestre, sumarDias } from './fechas'
+import {
+  anioDe,
+  diasLaborados360,
+  diffDiasInclusivo,
+  fechaValida,
+  inicioSemestre,
+  sumarDias,
+} from './fechas'
 import { formatNumero } from './formato'
 import { ANIOS_DISPONIBLES, getParametros } from './parametros'
 import type {
@@ -26,7 +33,7 @@ function diasPorAnio(desde: string, hasta: string): Segmento[] {
     const anio = anioDe(cursor)
     const finAnio = `${anio}-12-31`
     const hastaSegmento = finAnio < hasta ? finAnio : hasta
-    resultado.push({ anio, dias: diffDiasInclusivo(cursor, hastaSegmento) })
+    resultado.push({ anio, dias: diasLaborados360(cursor, hastaSegmento) })
     cursor = sumarDias(hastaSegmento, 1)
   }
   return resultado
@@ -41,7 +48,7 @@ function diasPorSemestre(desde: string, hasta: string): Segmento[] {
     const mes = Number(cursor.slice(5, 7))
     const finSemestre = mes <= 6 ? `${anio}-06-30` : `${anio}-12-31`
     const hastaSegmento = finSemestre < hasta ? finSemestre : hasta
-    resultado.push({ anio, dias: diffDiasInclusivo(cursor, hastaSegmento) })
+    resultado.push({ anio, dias: diasLaborados360(cursor, hastaSegmento) })
     cursor = sumarDias(hastaSegmento, 1)
   }
   return resultado
@@ -51,7 +58,9 @@ function diasPorSemestre(desde: string, hasta: string): Segmento[] {
  * Calcula una liquidación laboral definitiva según el CST colombiano.
  *
  * Supuestos de la versión 1:
- * - Los días se cuentan calendario, incluyendo fecha de ingreso y de retiro.
+ * - Los días se cuentan con convención 30/360: mes completo = 30 días,
+ *   año = 360. Los meses parciales se cuentan por diferencia de días dentro
+ *   del mes (p. ej. del 15 al 30 = 15 días).
  * - Cesantías, prima y vacaciones se calculan sobre el salario reportado
  *   (último salario o promedio variable). Si hubo cambios salariales, el
  *   usuario debe reportar el promedio del último año.
@@ -68,7 +77,7 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
     throw new Error('Las fechas de ingreso y retiro deben ser válidas (YYYY-MM-DD).')
   }
 
-  const diasTotales = diffDiasInclusivo(contrato.fechaIngreso, contrato.fechaRetiro)
+  const diasTotales = diasLaborados360(contrato.fechaIngreso, contrato.fechaRetiro)
   if (diasTotales <= 0) {
     throw new Error('La fecha de retiro debe ser posterior o igual a la fecha de ingreso.')
   }
@@ -199,7 +208,7 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
       )
     } else {
       desdeCesantias = sumarDias(terminacion.cesantiasConsignadasHasta, 1)
-      diasCesantias = diffDiasInclusivo(desdeCesantias, contrato.fechaRetiro)
+      diasCesantias = diasLaborados360(desdeCesantias, contrato.fechaRetiro)
     }
   }
 
@@ -295,7 +304,7 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
     }
   }
 
-  const diasPrima = Math.max(0, diffDiasInclusivo(desdePrima, contrato.fechaRetiro))
+  const diasPrima = Math.max(0, diasLaborados360(desdePrima, contrato.fechaRetiro))
 
   let prima = 0
   const detallePrima: string[] = []
