@@ -91,6 +91,9 @@ src/
   SMMLV de cada año.
 - Las cesantías ya consignadas y la prima ya pagada se excluyen con fechas
   opcionales.
+- El auxilio de transporte se puede activar o desactivar. Si se desactiva
+  (acuerdo entre las partes), cesantías y prima se liquidan sin auxilio, incluso
+  en salario mínimo, y se muestra una advertencia en el resultado.
 - Si no indicas la fecha de cesantías consignadas, los intereses se calculan
   sobre todo el vínculo. Como en la práctica las cesantías de años anteriores ya
   fueron consignadas, indica esa fecha para liquidar solo el periodo pendiente.

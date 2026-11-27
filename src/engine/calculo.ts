@@ -143,18 +143,24 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
     )
   }
 
-  // Auxilio de transporte: en salario mínimo siempre aplica (SMMLV <= 2 SMMLV).
-  const auxilioAplica = salarioEsMinimo
-    ? true
-    : contrato.recibeAuxilioTransporte &&
-      salarioOrdinario <= parametros.smmlv * parametros.topeAuxilioSmmlv
+  // Auxilio de transporte: lo controla el usuario. Por defecto aplica en
+  // salario mínimo (SMMLV <= 2 SMMLV); puede desactivarse por acuerdo entre
+  // las partes, en cuyo caso no entra en cesantías, prima ni salario pendiente.
+  const auxilioAplica =
+    contrato.recibeAuxilioTransporte &&
+    (salarioEsMinimo ||
+      salarioOrdinario <= parametros.smmlv * parametros.topeAuxilioSmmlv)
   const auxilio = auxilioAplica
     ? salarioEsMinimo
       ? parametrosRetiro.auxilioTransporte
       : parametros.auxilioTransporte
     : 0
 
-  if (!salarioEsMinimo && contrato.recibeAuxilioTransporte && !auxilioAplica) {
+  if (!contrato.recibeAuxilioTransporte) {
+    advertencias.push(
+      'Auxilio de transporte desactivado: cesantías y prima se liquidan sin auxilio (acuerdo entre las partes).',
+    )
+  } else if (!auxilioAplica) {
     advertencias.push(
       `El auxilio de transporte solo aplica hasta ${parametros.topeAuxilioSmmlv} SMMLV (${formatNumero(
         parametros.smmlv * parametros.topeAuxilioSmmlv,
@@ -170,7 +176,9 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
 
   if (salarioEsMinimo) {
     advertencias.push(
-      'Salario mínimo: las prestaciones se liquidan por año y semestre con el SMMLV y el auxilio vigentes en cada periodo.',
+      contrato.recibeAuxilioTransporte
+        ? 'Salario mínimo: las prestaciones se liquidan por año y semestre con el SMMLV y el auxilio vigentes en cada periodo.'
+        : 'Salario mínimo: las prestaciones se liquidan por año y semestre con el SMMLV vigente en cada periodo, sin auxilio de transporte.',
     )
 
     const anioMinimo = Math.min(...ANIOS_DISPONIBLES)
@@ -212,15 +220,14 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
     }
   }
 
-  // Auxilio de transporte de un año concreto: en salario mínimo siempre aplica;
-  // en los demás casos aplica si el salario no supera el tope de ese año.
+  // Auxilio de transporte de un año concreto: lo controla el usuario; en
+  // salario mínimo aplica el del año, y en los demás casos solo si el salario
+  // no supera el tope de ese año.
   const auxilioPorAnio = (anio: number): number => {
+    if (!contrato.recibeAuxilioTransporte) return 0
     if (salarioEsMinimo) return getParametros(anio).auxilioTransporte
     const p = getParametros(anio)
-    return contrato.recibeAuxilioTransporte &&
-      salarioOrdinario <= p.smmlv * p.topeAuxilioSmmlv
-      ? p.auxilioTransporte
-      : 0
+    return salarioOrdinario <= p.smmlv * p.topeAuxilioSmmlv ? p.auxilioTransporte : 0
   }
 
   let cesantias = 0
@@ -232,7 +239,7 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
     for (const segmento of segmentosCesantias) {
       const p = getParametros(segmento.anio)
       const aux = auxilioPorAnio(segmento.anio)
-      const base = salarioEsMinimo ? p.smmlv + p.auxilioTransporte : salarioOrdinario + aux
+      const base = salarioEsMinimo ? p.smmlv + aux : salarioOrdinario + aux
       const ces = r0((base * segmento.dias) / 360)
       const int = r0((ces * segmento.dias * p.tasaInteresCesantias) / 360)
       cesantias += ces
@@ -314,7 +321,7 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
     for (const segmento of segmentosPrima) {
       const p = getParametros(segmento.anio)
       const aux = auxilioPorAnio(segmento.anio)
-      const base = salarioEsMinimo ? p.smmlv + p.auxilioTransporte : salarioOrdinario + aux
+      const base = salarioEsMinimo ? p.smmlv + aux : salarioOrdinario + aux
       const valor = r0((base * segmento.dias) / 360)
       prima += valor
       detallePrima.push(

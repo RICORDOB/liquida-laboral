@@ -64,6 +64,26 @@ describe('liquidación definitiva', () => {
     expect(resultado.netoPagar).toBe(4_115_453)
   })
 
+  it('liquida sin auxilio de transporte cuando el usuario lo desactiva (salario mínimo)', () => {
+    const resultado = calcularLiquidacion(
+      crearEntrada({
+        contrato: { salarioEsMinimo: true, recibeAuxilioTransporte: false },
+      }),
+    )
+
+    expect(resultado.diasTotales).toBe(360)
+    expect(resultado.auxilioAplica).toBe(false)
+    expect(resultado.auxilio).toBe(0)
+    expect(resultado.basePrestaciones).toBe(1_750_905)
+    expect(concepto(resultado, 'cesantias')?.valor).toBe(1_750_905)
+    expect(concepto(resultado, 'intereses_cesantias')?.valor).toBe(210_109)
+    expect(concepto(resultado, 'prima')?.valor).toBe(875_453)
+    expect(concepto(resultado, 'vacaciones')?.valor).toBe(875_453)
+    expect(
+      resultado.advertencias.some((aviso) => aviso.includes('Auxilio de transporte desactivado')),
+    ).toBe(true)
+  })
+
   it('liquida salario mínimo por año (2024 completo, año bisiesto)', () => {
     const resultado = calcularLiquidacion(
       crearEntrada({

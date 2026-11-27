@@ -292,7 +292,8 @@ export function LiquidacionView({
               {formulario.salarioEsMinimo ? (
                 <Alert variante="info" titulo="Salario mínimo por año">
                   No necesitas ingresar el salario: cada año se toma el SMMLV y el
-                  auxilio de transporte de ese año. El auxilio siempre aplica.
+                  auxilio de transporte de ese año. Puedes desactivar el auxilio abajo
+                  si hay un acuerdo entre las partes.
                 </Alert>
               ) : null}
 
@@ -400,20 +401,17 @@ export function LiquidacionView({
                 </Field>
               ) : null}
 
-              {formulario.salarioEsMinimo ? (
-                <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-[12.5px] text-slate-600">
-                  <Icon name="check" size={14} className="text-teal-600" />
-                  Auxilio de transporte incluido automáticamente (SMMLV ≤ 2 SMMLV).
-                </div>
-              ) : (
-                <Checkbox
-                  id="auxilioTransporte"
-                  checked={formulario.recibeAuxilioTransporte}
-                  onChange={(valor) => actualizar('recibeAuxilioTransporte', valor)}
-                  label="Recibe auxilio de transporte"
-                  hint={`Aplica hasta 2 SMMLV (${formatCOP(parametros.smmlv * 2)}). Se suma a la base de cesantías y prima.`}
-                />
-              )}
+              <Checkbox
+                id="auxilioTransporte"
+                checked={formulario.recibeAuxilioTransporte}
+                onChange={(valor) => actualizar('recibeAuxilioTransporte', valor)}
+                label="Recibe auxilio de transporte"
+                hint={
+                  formulario.salarioEsMinimo
+                    ? 'Con salario mínimo normalmente aplica. Desmárcalo si hay un acuerdo entre las partes para no pagarlo: se liquidará sin auxilio.'
+                    : `Aplica hasta 2 SMMLV (${formatCOP(parametros.smmlv * 2)}). Se suma a la base de cesantías y prima. Desmárcalo si hay un acuerdo entre las partes.`
+                }
+              />
 
               {formulario.tipoSalario === 'integral' && !formulario.salarioEsMinimo ? (
                 <Alert variante="info" titulo="Salario integral">
