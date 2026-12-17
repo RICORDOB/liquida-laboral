@@ -27,7 +27,7 @@ const FORMULAS: Formula[] = [
     concepto: 'Prima de servicios',
     formula: '(Salario + Auxilio) × días / 360',
     norma: 'Arts. 306 a 308 CST',
-    nota: 'Se paga por semestre: mitad antes del 30 de junio, mitad antes del 20 de diciembre.',
+    nota: 'Se paga por semestre: mitad antes del 30 de junio, mitad antes del 20 de diciembre. Por acuerdo entre las partes puede pagarse acumulada a fin de año.',
   },
   {
     concepto: 'Vacaciones',
@@ -90,7 +90,12 @@ const FAQ = [
   {
     pregunta: '¿Cómo liquido un contrato que empezó en un año y terminó en otro con salario mínimo?',
     respuesta:
-      'Marca «El trabajador devenga el salario mínimo» en el formulario. El motor divide el periodo por año (y por semestre para la prima) y usa el SMMLV y el auxilio vigentes en cada tramo. Las vacaciones y la indemnización usan el SMMLV del año de retiro.',
+      'Marca «El trabajador devenga el salario mínimo» en el formulario. El motor divide el periodo por año y usa el SMMLV y el auxilio vigentes en cada tramo. Las vacaciones y la indemnización usan el SMMLV del año de retiro.',
+  },
+  {
+    pregunta: '¿Puedo liquidar la prima por todo el año o por todo el tiempo trabajado?',
+    respuesta:
+      'Sí. En «Periodo de prima a liquidar» elige Anual si hay acuerdo para pagar la prima a fin de año: liquida desde el 1 de enero (o el ingreso, si fue posterior) hasta el retiro, con un máximo de 360 días. Elige Todo el vínculo para liquidar todos los días desde la fecha de ingreso, o Desde último pago para contar desde el día siguiente a la última prima pagada.',
   },
   {
     pregunta: '¿Qué pasa si el trabajador tiene salario variable?',

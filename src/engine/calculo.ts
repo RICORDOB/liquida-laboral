@@ -3,6 +3,7 @@ import {
   diasLaborados360,
   diffDiasInclusivo,
   fechaValida,
+  inicioAnio,
   inicioSemestre,
   sumarDias,
 } from './fechas'
@@ -12,6 +13,7 @@ import type {
   Concepto,
   Deduccion,
   EntradaLiquidacion,
+  ModoPrima,
   ResultadoLiquidacion,
 } from './types'
 
@@ -33,21 +35,6 @@ function diasPorAnio(desde: string, hasta: string): Segmento[] {
     const anio = anioDe(cursor)
     const finAnio = `${anio}-12-31`
     const hastaSegmento = finAnio < hasta ? finAnio : hasta
-    resultado.push({ anio, dias: diasLaborados360(cursor, hastaSegmento) })
-    cursor = sumarDias(hastaSegmento, 1)
-  }
-  return resultado
-}
-
-/** Divide un periodo [desde, hasta] en segmentos por semestre calendario. */
-function diasPorSemestre(desde: string, hasta: string): Segmento[] {
-  const resultado: Segmento[] = []
-  let cursor = desde
-  while (cursor <= hasta) {
-    const anio = anioDe(cursor)
-    const mes = Number(cursor.slice(5, 7))
-    const finSemestre = mes <= 6 ? `${anio}-06-30` : `${anio}-12-31`
-    const hastaSegmento = finSemestre < hasta ? finSemestre : hasta
     resultado.push({ anio, dias: diasLaborados360(cursor, hastaSegmento) })
     cursor = sumarDias(hastaSegmento, 1)
   }
@@ -288,34 +275,80 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
   // Prima de servicios
   // ---------------------------------------------------------------------------
   const maxFecha = (a: string, b: string) => (a > b ? a : b)
-  let desdePrima = maxFecha(inicioSemestre(contrato.fechaRetiro), contrato.fechaIngreso)
+  // Compatibilidad: un caso guardado o una fila de lote sin `modoPrima` conserva
+  // el comportamiento anterior (fecha de último pago si existe; si no, semestral).
+  const modoPrima: ModoPrima =
+    terminacion.modoPrima ??
+    (terminacion.ultimoPagoPrima ? 'ultimo_pago' : 'semestral')
 
-  if (terminacion.primaJunioPagada) {
-    // La prima del primer semestre ya se pagó: el periodo causado arranca el 1 de julio.
-    desdePrima = maxFecha(
-      sumarDias(`${anioDe(contrato.fechaRetiro)}-06-30`, 1),
-      contrato.fechaIngreso,
-    )
-  }
+  let desdePrima = contrato.fechaIngreso
+  let notaModoPrima = ''
 
-  if (terminacion.ultimoPagoPrima) {
+  if (modoPrima === 'semestral') {
+    desdePrima = maxFecha(inicioSemestre(contrato.fechaRetiro), contrato.fechaIngreso)
+    if (terminacion.primaJunioPagada) {
+      // La prima del primer semestre ya se pagó: el periodo causado arranca el 1 de julio.
+      desdePrima = maxFecha(
+        sumarDias(`${anioDe(contrato.fechaRetiro)}-06-30`, 1),
+        contrato.fechaIngreso,
+      )
+      notaModoPrima =
+        'Prima del primer semestre (junio) ya pagada; se liquida desde el 1 de julio.'
+    } else {
+      notaModoPrima = 'Periodo causado desde el inicio del semestre actual.'
+    }
+  } else if (modoPrima === 'anual') {
+    desdePrima = maxFecha(inicioAnio(contrato.fechaRetiro), contrato.fechaIngreso)
+    notaModoPrima =
+      'Periodo anual por acuerdo entre las partes: causado desde el 1 de enero del año de retiro, o desde el ingreso si fue posterior.'
+  } else if (modoPrima === 'todo') {
+    desdePrima = contrato.fechaIngreso
+    notaModoPrima =
+      'Todo el vínculo laboral: causado desde la fecha de ingreso hasta el retiro.'
+  } else {
+    // ultimo_pago
     if (fechaValida(terminacion.ultimoPagoPrima)) {
       desdePrima = maxFecha(
         sumarDias(terminacion.ultimoPagoPrima, 1),
         contrato.fechaIngreso,
       )
+      notaModoPrima = `Periodo causado desde el día siguiente al último pago de prima (${terminacion.ultimoPagoPrima}).`
     } else {
+      desdePrima = maxFecha(inicioSemestre(contrato.fechaRetiro), contrato.fechaIngreso)
+      notaModoPrima = 'Periodo causado desde el inicio del semestre actual.'
       advertencias.push(
-        'La fecha de último pago de prima no es válida; se usó el inicio del semestre.',
+        'No se indicó una fecha válida de último pago de prima; se liquidó desde el inicio del semestre actual.',
       )
     }
+  }
+
+  if (modoPrima !== 'semestral' && terminacion.primaJunioPagada) {
+    advertencias.push(
+      'La marca de prima de junio ya pagada solo aplica en modo semestral; se ignoró.',
+    )
+  }
+
+  if (modoPrima !== 'ultimo_pago' && terminacion.ultimoPagoPrima) {
+    advertencias.push(
+      'La fecha de último pago de prima no aplica en el periodo elegido; se ignoró.',
+    )
+  }
+
+  if (
+    modoPrima === 'semestral' &&
+    !terminacion.primaJunioPagada &&
+    desdePrima > contrato.fechaIngreso
+  ) {
+    advertencias.push(
+      'Solo se liquida la prima del semestre actual. Si hay primas de periodos anteriores sin pagar, elige el periodo «Anual», «Todo el vínculo» o «Desde último pago».',
+    )
   }
 
   const diasPrima = Math.max(0, diasLaborados360(desdePrima, contrato.fechaRetiro))
 
   let prima = 0
   const detallePrima: string[] = []
-  const segmentosPrima = diasPorSemestre(desdePrima, contrato.fechaRetiro)
+  const segmentosPrima = diasPorAnio(desdePrima, contrato.fechaRetiro)
 
   if (!esIntegral && diasPrima > 0) {
     for (const segmento of segmentosPrima) {
@@ -330,36 +363,38 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
     }
   }
 
-  if (terminacion.primaJunioPagada && diasPrima <= 0) {
+  if (modoPrima === 'semestral' && terminacion.primaJunioPagada && diasPrima <= 0) {
     advertencias.push(
       'Marcaste la prima de junio como ya pagada; no queda prima pendiente en este periodo.',
     )
   }
 
-  if (terminacion.ultimoPagoPrima && terminacion.ultimoPagoPrima >= contrato.fechaRetiro) {
+  if (
+    modoPrima === 'ultimo_pago' &&
+    fechaValida(terminacion.ultimoPagoPrima) &&
+    terminacion.ultimoPagoPrima >= contrato.fechaRetiro
+  ) {
     advertencias.push(
       'La prima ya estaba pagada hasta la fecha de retiro; no hay prima pendiente.',
     )
   }
 
   if (!esIntegral) {
+    const segmentadoPrima = segmentosPrima.length > 1
     conceptos.push({
       id: 'prima',
       nombre: 'Prima de servicios',
       categoria: 'prestacion',
       base: basePrestaciones,
       dias: diasPrima,
-      formula: salarioEsMinimo || segmentosPrima.length > 1
-        ? 'Σ por semestre (salario + auxilio vigentes) × días / 360'
-        : `(${formatNumero(basePrestaciones)} × ${diasPrima}) / 360`,
+      formula:
+        salarioEsMinimo || segmentadoPrima
+          ? 'Σ por año (salario + auxilio vigentes) × días / 360'
+          : `(${formatNumero(basePrestaciones)} × ${diasPrima}) / 360`,
       valor: prima,
       norma: 'Arts. 306 a 308 CST',
-      nota: terminacion.primaJunioPagada
-        ? 'Prima del primer semestre (junio) ya pagada; se liquida desde el 1 de julio.'
-        : terminacion.ultimoPagoPrima
-          ? `Periodo causado desde ${terminacion.ultimoPagoPrima} (exclusivo).`
-          : 'Periodo causado desde el inicio del semestre actual.',
-      detalle: salarioEsMinimo || segmentosPrima.length > 1 ? detallePrima : undefined,
+      nota: notaModoPrima,
+      detalle: salarioEsMinimo || segmentadoPrima ? detallePrima : undefined,
     })
   }
 

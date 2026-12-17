@@ -1,6 +1,18 @@
 import { hoyISO } from './fechas'
 import { anioVigente } from './parametros'
-import type { EntradaLiquidacion, FormularioLiquidacion } from './types'
+import type { EntradaLiquidacion, FormularioLiquidacion, ModoPrima } from './types'
+
+/**
+ * Resuelve el periodo de prima que corresponde a un formulario o a una entrada.
+ * Sin `modoPrima` (borradores o casos anteriores) se conserva el comportamiento
+ * previo: `ultimo_pago` si hay fecha de último pago; si no, `semestral`.
+ */
+export function modoPrimaEfectivo(
+  modo: ModoPrima | undefined,
+  ultimoPagoPrima: string,
+): ModoPrima {
+  return modo ?? (ultimoPagoPrima ? 'ultimo_pago' : 'semestral')
+}
 
 export const FORMULARIO_INICIAL: FormularioLiquidacion = {
   nombre: '',
@@ -20,6 +32,7 @@ export const FORMULARIO_INICIAL: FormularioLiquidacion = {
   diasSalarioPendiente: '0',
   cesantiasConsignadasHasta: '',
   ultimoPagoPrima: '',
+  modoPrima: 'semestral',
   primaJunioPagada: false,
   incluirSancionMora: false,
   fechaPagoLiquidacion: '',
@@ -66,6 +79,7 @@ export function aEntrada(
       diasSalarioPendiente: aNumeroDecimal(formulario.diasSalarioPendiente),
       cesantiasConsignadasHasta: formulario.cesantiasConsignadasHasta,
       ultimoPagoPrima: formulario.ultimoPagoPrima,
+      modoPrima: modoPrimaEfectivo(formulario.modoPrima, formulario.ultimoPagoPrima),
       primaJunioPagada: formulario.primaJunioPagada ?? false,
       incluirSancionMora: formulario.incluirSancionMora,
       fechaPagoLiquidacion: formulario.fechaPagoLiquidacion,
@@ -95,6 +109,10 @@ export function formularioDesdeEntrada(entrada: EntradaLiquidacion): FormularioL
     diasSalarioPendiente: String(entrada.terminacion.diasSalarioPendiente),
     cesantiasConsignadasHasta: entrada.terminacion.cesantiasConsignadasHasta,
     ultimoPagoPrima: entrada.terminacion.ultimoPagoPrima,
+    modoPrima: modoPrimaEfectivo(
+      entrada.terminacion.modoPrima,
+      entrada.terminacion.ultimoPagoPrima,
+    ),
     primaJunioPagada: entrada.terminacion.primaJunioPagada ?? false,
     incluirSancionMora: entrada.terminacion.incluirSancionMora,
     fechaPagoLiquidacion: entrada.terminacion.fechaPagoLiquidacion,

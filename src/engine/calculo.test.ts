@@ -159,6 +159,118 @@ describe('liquidación definitiva', () => {
     expect(concepto(conCheck, 'prima')?.valor).toBe(0)
   })
 
+  it('liquida la prima semestral por defecto y la anual por los 360 días del año', () => {
+    const contrato = {
+      fechaIngreso: '2026-01-01',
+      fechaRetiro: '2026-12-31',
+      salarioBasico: 2_000_000,
+      recibeAuxilioTransporte: false,
+    }
+
+    const semestral = calcularLiquidacion(crearEntrada({ contrato }))
+    const anual = calcularLiquidacion(
+      crearEntrada({ contrato, terminacion: { modoPrima: 'anual' } }),
+    )
+
+    expect(concepto(semestral, 'prima')?.dias).toBe(180)
+    expect(concepto(semestral, 'prima')?.valor).toBe(1_000_000)
+    expect(concepto(anual, 'prima')?.dias).toBe(360)
+    expect(concepto(anual, 'prima')?.valor).toBe(2_000_000)
+    expect(concepto(anual, 'prima')?.nota).toContain('anual')
+  })
+
+  it('liquida la prima anual por los días trabajados cuando el ingreso es posterior al 1 de enero', () => {
+    const resultado = calcularLiquidacion(
+      crearEntrada({
+        contrato: {
+          fechaIngreso: '2026-03-15',
+          fechaRetiro: '2026-12-31',
+          salarioBasico: 2_000_000,
+          recibeAuxilioTransporte: false,
+        },
+        terminacion: { modoPrima: 'anual' },
+      }),
+    )
+
+    expect(concepto(resultado, 'prima')?.dias).toBe(285)
+    expect(concepto(resultado, 'prima')?.valor).toBe(1_583_333)
+  })
+
+  it('liquida la prima por todo el vínculo laboral cuando nunca se pagó', () => {
+    const resultado = calcularLiquidacion(
+      crearEntrada({
+        contrato: {
+          fechaIngreso: '2025-07-01',
+          fechaRetiro: '2026-12-31',
+          salarioBasico: 2_000_000,
+          recibeAuxilioTransporte: false,
+        },
+        terminacion: { modoPrima: 'todo' },
+      }),
+    )
+
+    expect(concepto(resultado, 'prima')?.dias).toBe(540)
+    expect(concepto(resultado, 'prima')?.valor).toBe(3_000_000)
+    expect(concepto(resultado, 'prima')?.detalle?.length).toBe(2)
+    expect(concepto(resultado, 'prima')?.nota).toContain('vínculo')
+  })
+
+  it('liquida la prima desde el día siguiente al último pago informado', () => {
+    const resultado = calcularLiquidacion(
+      crearEntrada({
+        contrato: {
+          fechaIngreso: '2025-01-01',
+          fechaRetiro: '2026-06-30',
+          salarioBasico: 2_000_000,
+          recibeAuxilioTransporte: false,
+        },
+        terminacion: { modoPrima: 'ultimo_pago', ultimoPagoPrima: '2025-12-31' },
+      }),
+    )
+
+    expect(concepto(resultado, 'prima')?.dias).toBe(180)
+    expect(concepto(resultado, 'prima')?.valor).toBe(1_000_000)
+    expect(concepto(resultado, 'prima')?.nota).toContain('2025-12-31')
+  })
+
+  it('advierte que solo se liquidó la prima del semestre actual', () => {
+    const resultado = calcularLiquidacion(
+      crearEntrada({
+        contrato: {
+          fechaIngreso: '2025-07-01',
+          fechaRetiro: '2026-06-30',
+          salarioBasico: 2_000_000,
+          recibeAuxilioTransporte: false,
+        },
+      }),
+    )
+
+    expect(
+      resultado.advertencias.some((aviso) =>
+        aviso.includes('Solo se liquida la prima del semestre actual'),
+      ),
+    ).toBe(true)
+  })
+
+  it('ignora la marca de prima de junio pagada fuera del modo semestral', () => {
+    const resultado = calcularLiquidacion(
+      crearEntrada({
+        contrato: {
+          fechaIngreso: '2025-07-01',
+          fechaRetiro: '2026-06-30',
+          salarioBasico: 2_000_000,
+          recibeAuxilioTransporte: false,
+        },
+        terminacion: { modoPrima: 'todo', primaJunioPagada: true },
+      }),
+    )
+
+    expect(concepto(resultado, 'prima')?.dias).toBe(360)
+    expect(
+      resultado.advertencias.some((aviso) => aviso.includes('solo aplica en modo semestral')),
+    ).toBe(true)
+  })
+
   it('no incluye auxilio de transporte por encima de 2 SMMLV', () => {
     const resultado = calcularLiquidacion(
       crearEntrada({
@@ -412,6 +524,21 @@ describe('validación', () => {
     )
 
     expect(validacion.ok).toBe(false)
+  })
+
+  it('exige fecha de último pago en el modo «desde último pago»', () => {
+    const sinFecha = validarEntrada(
+      crearEntrada({ terminacion: { modoPrima: 'ultimo_pago', ultimoPagoPrima: '' } }),
+    )
+    const conFecha = validarEntrada(
+      crearEntrada({
+        terminacion: { modoPrima: 'ultimo_pago', ultimoPagoPrima: '2025-12-31' },
+      }),
+    )
+
+    expect(sinFecha.ok).toBe(false)
+    expect(sinFecha.errores.some((error) => error.campo === 'ultimoPagoPrima')).toBe(true)
+    expect(conFecha.ok).toBe(true)
   })
 })
 

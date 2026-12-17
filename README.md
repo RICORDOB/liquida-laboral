@@ -35,7 +35,7 @@ Los SMMLV, auxilio de transporte y UVT están versionados por año (2015–2026)
 ### Salario mínimo por año
 
 Al marcar **«El trabajador devenga el salario mínimo»**, el motor segmenta el
-periodo por año (y por semestre para la prima) y aplica el SMMLV y el auxilio
+periodo por año y aplica el SMMLV y el auxilio
 vigentes en cada tramo. Así, un contrato que empezó en 2021 y terminó en 2026 se
 liquida con el SMMLV de cada año, no con el de 2026. Las vacaciones, la
 indemnización y el salario pendiente usan el SMMLV del año de retiro.
@@ -91,6 +91,11 @@ src/
   SMMLV de cada año.
 - Las cesantías ya consignadas y la prima ya pagada se excluyen con fechas
   opcionales.
+- La prima se liquida por defecto desde el inicio del semestre del retiro
+  (máx. 180 días). El formulario permite elegir **anual** (1-ene a retiro, hasta
+  360 días, por acuerdo entre las partes), **todo el vínculo** (desde el ingreso)
+  o **desde último pago** (fecha manual); en lote, la columna `modo_prima`. Si
+  hay periodos anteriores al semestre actual, el resultado lo advierte.
 - El auxilio de transporte se puede activar o desactivar. Si se desactiva
   (acuerdo entre las partes), cesantías y prima se liquidan sin auxilio, incluso
   en salario mínimo, y se muestra una advertencia en el resultado.

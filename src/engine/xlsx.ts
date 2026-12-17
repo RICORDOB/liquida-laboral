@@ -1,6 +1,7 @@
 import { calcularLiquidacion } from './calculo'
 import type {
   EntradaLiquidacion,
+  ModoPrima,
   MotivoTerminacion,
   ResultadoLiquidacion,
   TipoContrato,
@@ -81,6 +82,9 @@ const ALIAS: Record<string, string> = {
   ultimo_pago_prima: 'ultimo_pago_prima',
   prima_junio: 'prima_junio_pagada',
   prima_junio_pagada: 'prima_junio_pagada',
+  modo_prima: 'modo_prima',
+  periodo_prima: 'modo_prima',
+  prima_anual: 'modo_prima',
   incluir_sancion_mora: 'incluir_sancion_mora',
   fecha_pago_liquidacion: 'fecha_pago_liquidacion',
   otras_deducciones: 'otras_deducciones',
@@ -199,6 +203,51 @@ function aMotivo(valor: string): MotivoTerminacion {
   return 'fin_plazo'
 }
 
+const MODOS_PRIMA: Record<string, ModoPrima> = {
+  semestral: 'semestral',
+  semestre: 'semestral',
+  por_semestre: 'semestral',
+  '180': 'semestral',
+  anual: 'anual',
+  ano: 'anual',
+  anio: 'anual',
+  por_anio: 'anual',
+  '360': 'anual',
+  todo: 'todo',
+  todo_el_vinculo: 'todo',
+  vinculo: 'todo',
+  todo_el_tiempo: 'todo',
+  dias_trabajados: 'todo',
+  desde_ingreso: 'todo',
+  ingreso: 'todo',
+  ultimo_pago: 'ultimo_pago',
+  ultima_prima: 'ultimo_pago',
+  ultimo_pago_prima: 'ultimo_pago',
+  desde_ultimo_pago: 'ultimo_pago',
+  fecha: 'ultimo_pago',
+  personalizado: 'ultimo_pago',
+}
+
+/**
+ * Interpreta la columna `modo_prima`. Vacía devuelve `undefined` para conservar
+ * la resolución por defecto (semestral, o último pago si hay fecha).
+ */
+function aModoPrima(valor: string): ModoPrima | undefined {
+  const limpio = normalizarTexto(valor).replace(/[^a-z0-9_]/g, '')
+  if (!limpio) return undefined
+  if (MODOS_PRIMA[limpio]) return MODOS_PRIMA[limpio]
+  if (limpio.includes('anual') || limpio.includes('ano') || limpio.includes('360')) {
+    return 'anual'
+  }
+  if (limpio.includes('todo') || limpio.includes('vinculo') || limpio.includes('ingreso')) {
+    return 'todo'
+  }
+  if (limpio.includes('ultimo') || limpio.includes('pago') || limpio.includes('fecha')) {
+    return 'ultimo_pago'
+  }
+  return 'semestral'
+}
+
 function leer(fila: Record<string, string>, campo: string): string {
   return (fila[campo] ?? '').trim()
 }
@@ -270,6 +319,7 @@ export const CAMPOS_LOTE = [
   'cesantias_consignadas_hasta',
   'ultimo_pago_prima',
   'prima_junio_pagada',
+  'modo_prima',
   'incluir_sancion_mora',
   'fecha_pago_liquidacion',
   'otras_deducciones',
@@ -424,6 +474,7 @@ export function parsearLote(filas: CeldaLote[][], anioParametros: number): Resul
         diasSalarioPendiente: aDecimal(leer(fila, 'dias_salario_pendiente')),
         cesantiasConsignadasHasta: aFecha(leer(fila, 'cesantias_consignadas_hasta')),
         ultimoPagoPrima: aFecha(leer(fila, 'ultimo_pago_prima')),
+        modoPrima: aModoPrima(leer(fila, 'modo_prima')),
         primaJunioPagada: aBooleano(leer(fila, 'prima_junio_pagada')),
         incluirSancionMora: aBooleano(leer(fila, 'incluir_sancion_mora')),
         fechaPagoLiquidacion: aFecha(leer(fila, 'fecha_pago_liquidacion')),
@@ -530,6 +581,7 @@ const ENCABEZADOS_PLANTILLA = [
   'cesantias_consignadas_hasta',
   'ultimo_pago_prima',
   'prima_junio_pagada',
+  'modo_prima',
   'incluir_sancion_mora',
   'fecha_pago_liquidacion',
   'otras_deducciones',
@@ -554,6 +606,7 @@ const FILA_EJEMPLO: ValorCelda[] = [
   '2025-12-31',
   '2026-06-30',
   'no',
+  'semestral',
   'no',
   '',
   0,

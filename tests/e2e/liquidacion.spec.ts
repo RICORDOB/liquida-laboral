@@ -31,4 +31,30 @@ test.describe('Liquidación individual', () => {
       page.getByRole('heading', { name: 'Liquidación laboral' }),
     ).toBeVisible()
   })
+
+  test('liquida la prima anual por los 360 días del año', async ({ page }) => {
+    await page.getByLabel('Nombre completo').fill('Ana María Pérez')
+    await page.getByLabel('Fecha de ingreso').fill('2026-01-01')
+    await page.getByLabel('Fecha de retiro').fill('2026-12-31')
+    await page.getByLabel('Salario básico mensual').fill('2000000')
+    await page.getByLabel('Recibe auxilio de transporte').uncheck()
+
+    await page.getByLabel('Periodo de prima a liquidar').selectOption('anual')
+    await calcular(page)
+
+    await expect(page.getByText('Liquidación calculada')).toBeVisible()
+    await expect(
+      page.getByText(/Periodo anual por acuerdo entre las partes/).filter({ visible: true }).first(),
+    ).toBeVisible()
+    await expect(
+      page.getByText('Prima de servicios').filter({ visible: true }).first(),
+    ).toBeVisible()
+    await expect(
+      page.getByText('Arts. 306 a 308 CST').filter({ visible: true }).first(),
+    ).toBeVisible()
+    // Total devengado: cesantías 2M + intereses 240k + prima 2M + vacaciones 1M.
+    await expect(
+      page.getByText(/\$\s*5\.240\.000/).filter({ visible: true }).first(),
+    ).toBeVisible()
+  })
 })

@@ -277,6 +277,7 @@ export function LoteView() {
               ['tipo_contrato', 'indefinido, fijo u obra · por defecto: fijo'],
               ['tipo_salario', 'fijo, variable o integral · por defecto: fijo'],
               ['motivo_terminacion', 'renuncia, despido_sin_justa, etc. · por defecto: fin_plazo'],
+              ['modo_prima', 'semestral, anual, todo o ultimo_pago · por defecto: semestral'],
             ].map(([campo, descripcion]) => (
               <div key={campo} className="flex items-start justify-between gap-3">
                 <code className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10.5px] text-slate-700">

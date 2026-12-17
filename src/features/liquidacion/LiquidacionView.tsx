@@ -13,11 +13,12 @@ import {
   TextInput,
 } from '../../components/ui'
 import { calcularLiquidacion } from '../../engine/calculo'
-import { aEntrada, FORMULARIO_INICIAL } from '../../engine/formulario'
+import { aEntrada, FORMULARIO_INICIAL, modoPrimaEfectivo } from '../../engine/formulario'
 import { formatCOP } from '../../engine/formato'
 import { ANIOS_DISPONIBLES, anioVigente, getParametros } from '../../engine/parametros'
 import type {
   FormularioLiquidacion,
+  ModoPrima,
   MotivoTerminacion,
   ResultadoLiquidacion,
   TipoContrato,
@@ -54,6 +55,13 @@ const ETIQUETAS_MOTIVO: Record<MotivoTerminacion, string> = {
   fin_obra: 'Fin de la obra o labor',
 }
 
+const ETIQUETAS_MODO_PRIMA: Record<ModoPrima, string> = {
+  semestral: 'Semestral (por defecto)',
+  anual: 'Anual (acuerdo entre las partes)',
+  todo: 'Todo el vínculo laboral',
+  ultimo_pago: 'Desde último pago (fecha)',
+}
+
 export function LiquidacionView({
   formulario,
   setFormulario,
@@ -82,6 +90,7 @@ export function LiquidacionView({
   }, [entrada, validacion.ok])
 
   const parametros = getParametros(Number(formulario.anioParametros) || anioVigente())
+  const modoPrimaActual = modoPrimaEfectivo(formulario.modoPrima, formulario.ultimoPagoPrima)
   const error = (campo: string) => (mostrarErrores ? erroresPorCampo.get(campo) : undefined)
 
   function actualizar<K extends keyof FormularioLiquidacion>(
@@ -89,6 +98,16 @@ export function LiquidacionView({
     valor: FormularioLiquidacion[K],
   ) {
     setFormulario({ ...formulario, [campo]: valor })
+  }
+
+  function cambiarModoPrima(valor: ModoPrima) {
+    setFormulario({
+      ...formulario,
+      modoPrima: valor,
+      // La fecha solo aplica en modo «desde último pago»: se limpia al cambiar
+      // para no dejar un dato oculto que el motor deba ignorar.
+      ultimoPagoPrima: valor === 'ultimo_pago' ? formulario.ultimoPagoPrima : '',
+    })
   }
 
   function calcular() {
@@ -508,20 +527,42 @@ export function LiquidacionView({
                   </Field>
 
                   <Field
-                    label="Última prima pagada hasta"
-                    htmlFor="ultimoPagoPrima"
-                    error={error('ultimoPagoPrima')}
-                    hint="Por defecto se asume pagada la prima del semestre anterior."
+                    label="Periodo de prima a liquidar"
+                    htmlFor="modoPrima"
+                    hint="Semestral: desde el inicio del semestre del retiro (máx. 180 días). Anual: desde el 1 de enero (hasta 360 días) por acuerdo. Todo el vínculo: todos los días trabajados."
                   >
-                    <TextInput
-                      id="ultimoPagoPrima"
-                      type="date"
-                      value={formulario.ultimoPagoPrima}
+                    <Select
+                      id="modoPrima"
+                      value={modoPrimaActual}
                       onChange={(event) =>
-                        actualizar('ultimoPagoPrima', event.target.value)
+                        cambiarModoPrima(event.target.value as ModoPrima)
                       }
-                    />
+                    >
+                      {Object.entries(ETIQUETAS_MODO_PRIMA).map(([valor, etiqueta]) => (
+                        <option key={valor} value={valor}>
+                          {etiqueta}
+                        </option>
+                      ))}
+                    </Select>
                   </Field>
+
+                  {modoPrimaActual === 'ultimo_pago' ? (
+                    <Field
+                      label="Última prima pagada hasta"
+                      htmlFor="ultimoPagoPrima"
+                      error={error('ultimoPagoPrima')}
+                      hint="Se liquida desde el día siguiente a esta fecha hasta el retiro."
+                    >
+                      <TextInput
+                        id="ultimoPagoPrima"
+                        type="date"
+                        value={formulario.ultimoPagoPrima}
+                        onChange={(event) =>
+                          actualizar('ultimoPagoPrima', event.target.value)
+                        }
+                      />
+                    </Field>
+                  ) : null}
 
                   <Field
                     label="Otras deducciones"
@@ -557,13 +598,15 @@ export function LiquidacionView({
                 </div>
 
                 <div className="mt-4 space-y-3">
-                  <Checkbox
-                    id="primaJunioPagada"
-                    checked={formulario.primaJunioPagada}
-                    onChange={(valor) => actualizar('primaJunioPagada', valor)}
-                    label="Prima de junio ya pagada"
-                    hint="Marca si ya pagaste la prima del primer semestre (enero–junio). El cálculo arranca desde el 1 de julio."
-                  />
+                  {modoPrimaActual === 'semestral' ? (
+                    <Checkbox
+                      id="primaJunioPagada"
+                      checked={formulario.primaJunioPagada}
+                      onChange={(valor) => actualizar('primaJunioPagada', valor)}
+                      label="Prima de junio ya pagada"
+                      hint="Marca si ya pagaste la prima del primer semestre (enero–junio). El cálculo arranca desde el 1 de julio."
+                    />
+                  ) : null}
 
                   <Checkbox
                     id="incluirSancionMora"

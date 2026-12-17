@@ -10,6 +10,16 @@ export type MotivoTerminacion =
 
 export type TipoSalario = 'fijo' | 'variable' | 'integral'
 
+/**
+ * Periodo causado de prima de servicios que se liquida:
+ * - `semestral`: desde el inicio del semestre del retiro (máx. 180 días).
+ * - `anual`: desde el 1 de enero del año de retiro, o el ingreso si fue
+ *   posterior (máx. 360 días). Acuerdo para pagar la prima a fin de año.
+ * - `todo`: todo el vínculo laboral, desde la fecha de ingreso.
+ * - `ultimo_pago`: desde el día siguiente a `ultimoPagoPrima`.
+ */
+export type ModoPrima = 'semestral' | 'anual' | 'todo' | 'ultimo_pago'
+
 export type CategoriaConcepto = 'prestacion' | 'indemnizacion' | 'salario' | 'sancion'
 
 export interface Parametros {
@@ -48,6 +58,12 @@ export interface EntradaLiquidacion {
     diasSalarioPendiente: number
     cesantiasConsignadasHasta: string
     ultimoPagoPrima: string
+    /**
+     * Opcional por compatibilidad con casos guardados y filas de lote sin la
+     * columna: si falta, se resuelve como `ultimo_pago` cuando hay
+     * `ultimoPagoPrima`, o `semestral` en caso contrario.
+     */
+    modoPrima?: ModoPrima
     primaJunioPagada: boolean
     incluirSancionMora: boolean
     fechaPagoLiquidacion: string
@@ -130,6 +146,7 @@ export interface FormularioLiquidacion {
   diasSalarioPendiente: string
   cesantiasConsignadasHasta: string
   ultimoPagoPrima: string
+  modoPrima?: ModoPrima
   primaJunioPagada: boolean
   incluirSancionMora: boolean
   fechaPagoLiquidacion: string

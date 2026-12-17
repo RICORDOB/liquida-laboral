@@ -248,3 +248,45 @@ describe('concatenación de nombres', () => {
     expect(lote.filas[0].entrada.empleado.nombre).toBe('Ana María Pérez García')
   })
 })
+
+describe('modo de prima en el lote', () => {
+  it('lee la columna modo_prima y mantiene semestral por defecto', () => {
+    const lote = parsearLote(
+      [
+        ['documento', 'nombre', 'fecha_ingreso', 'fecha_retiro', 'salario_basico', 'modo_prima'],
+        ['123', 'Ana Pérez', '2026-01-01', '2026-12-31', '2000000', 'anual'],
+        ['456', 'Juan Roto', '2026-01-01', '2026-12-31', '2000000', ''],
+      ],
+      2026,
+    )
+
+    expect(lote.errores).toHaveLength(0)
+    expect(lote.filas[0].entrada.terminacion.modoPrima).toBe('anual')
+    expect(
+      lote.filas[0].resultado.conceptos.find((concepto) => concepto.id === 'prima')?.dias,
+    ).toBe(360)
+    expect(lote.filas[1].entrada.terminacion.modoPrima).toBeUndefined()
+    expect(
+      lote.filas[1].resultado.conceptos.find((concepto) => concepto.id === 'prima')?.dias,
+    ).toBe(180)
+  })
+
+  it('acepta alias de modo_prima en español', () => {
+    const lote = parsearLote(
+      [
+        ['documento', 'nombre', 'fecha_ingreso', 'fecha_retiro', 'salario_basico', 'periodo_prima'],
+        ['123', 'Ana Pérez', '2026-01-01', '2026-12-31', '2000000', 'todo el vínculo'],
+        ['456', 'Juan Roto', '2026-01-01', '2026-12-31', '2000000', 'último pago'],
+        ['789', 'Luis Gil', '2026-01-01', '2026-12-31', '2000000', 'semestral'],
+      ],
+      2026,
+    )
+
+    expect(lote.errores).toHaveLength(0)
+    expect(lote.filas.map((fila) => fila.entrada.terminacion.modoPrima)).toEqual([
+      'todo',
+      'ultimo_pago',
+      'semestral',
+    ])
+  })
+})

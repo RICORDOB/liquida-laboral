@@ -90,6 +90,11 @@ export function inicioSemestre(fecha: string): string {
   return mes <= 6 ? `${anio}-01-01` : `${anio}-07-01`
 }
 
+/** Primer día del año al que pertenece la fecha (1-ene). */
+export function inicioAnio(fecha: string): string {
+  return `${fecha.slice(0, 4)}-01-01`
+}
+
 export function anioDe(fecha: string): number {
   return Number(fecha.slice(0, 4))
 }

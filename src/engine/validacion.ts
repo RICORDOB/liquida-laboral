@@ -92,7 +92,15 @@ export function validarEntrada(
     registrar('cesantiasConsignadasHasta', 'La fecha de cesantías consignadas no es válida.')
   }
 
-  if (terminacion.ultimoPagoPrima && !fechaValida(terminacion.ultimoPagoPrima)) {
+  const modoPrima =
+    terminacion.modoPrima ?? (terminacion.ultimoPagoPrima ? 'ultimo_pago' : 'semestral')
+
+  if (modoPrima === 'ultimo_pago' && !fechaValida(terminacion.ultimoPagoPrima)) {
+    registrar(
+      'ultimoPagoPrima',
+      'Indica una fecha válida de último pago de prima, o cambia el periodo de prima.',
+    )
+  } else if (terminacion.ultimoPagoPrima && !fechaValida(terminacion.ultimoPagoPrima)) {
     registrar('ultimoPagoPrima', 'La fecha de último pago de prima no es válida.')
   }
 
