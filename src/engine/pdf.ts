@@ -286,6 +286,32 @@ export function generarPDF(
     y += 4
   }
 
+  // Firmas: espacio en blanco para firma manuscrita de ambas partes.
+  if (y + 20 > 265) {
+    doc.addPage()
+    y = 20
+  }
+
+  const xFirmaIzq = margen
+  const xFirmaDer = margen + anchoUtil / 2 + 8
+  const anchoFirma = anchoUtil / 2 - 8
+  const yLineaFirma = y + 8
+
+  doc.setDrawColor(...SLATE)
+  doc.setLineWidth(0.3)
+  doc.line(xFirmaIzq, yLineaFirma, xFirmaIzq + anchoFirma, yLineaFirma)
+  doc.line(xFirmaDer, yLineaFirma, xFirmaDer + anchoFirma, yLineaFirma)
+
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(9)
+  doc.setTextColor(...SLATE)
+  doc.text('Firma Empleador', xFirmaIzq + anchoFirma / 2, yLineaFirma + 6, {
+    align: 'center',
+  })
+  doc.text('Firma Empleado', xFirmaDer + anchoFirma / 2, yLineaFirma + 6, {
+    align: 'center',
+  })
+
   const totalPaginas = doc.getNumberOfPages()
   for (let pagina = 1; pagina <= totalPaginas; pagina += 1) {
     doc.setPage(pagina)
