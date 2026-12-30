@@ -15,6 +15,7 @@ backend, sin cuentas y sin que los datos salgan del navegador.
 - Salario y auxilio de transporte pendientes
 - Sanción por mora (Art. 65 CST)
 - Deducciones: salud, pensión, fondo de solidaridad, retención y otras
+- Jornadas de tiempo completo, medio tiempo, pago por días y pago por horas
 
 Cada concepto muestra su base, días, fórmula y la norma que lo respalda, para
 que el cálculo sea auditable.
@@ -43,6 +44,36 @@ indemnización y el salario pendiente usan el SMMLV del año de retiro.
 > **Nota 2026**: el Decreto 1469 de 2025 fue suspendido provisionalmente por el
 > Consejo de Estado y reafirmado por decreto del 18 de febrero de 2026.
 
+### Jornadas parciales y pago por días u horas
+
+En «Salario y base de prestaciones» el selector **Jornada y forma de pago**
+permite elegir:
+
+- **Tiempo completo** (por defecto): comportamiento original con salario mensual.
+- **Medio tiempo**: salario mensual real + horas semanales. El mínimo legal se
+  compara contra `SMMLV × horas/semana ÷ jornada máxima`; cesantías, intereses,
+  prima, vacaciones e indemnización usan el salario mensual real.
+- **Por días**: valor del día, días por semana y horas por día. El salario mensual
+  equivalente es `valor día × días/semana × 52/12`; el auxilio de transporte se
+  liquida proporcional a los días trabajados por semana (referencia 5 días) y el
+  salario pendiente se calcula a valor día.
+- **Por horas**: valor de la hora, horas por semana y días por semana. El salario
+  mensual equivalente es `valor hora × horas/semana × 52/12`; el auxilio se
+  proporcionaliza por días trabajados y el salario pendiente se liquida con
+  «Horas pendientes».
+
+La jornada máxima semanal sigue la reducción gradual de la Ley 2101 de 2021:
+48 h hasta jul-2023, 47 h desde jul-2023, 46 h desde jul-2024, 44 h desde
+jul-2025 y 42 h desde el 15 de julio de 2026. La app no calcula aportes a
+seguridad social: en jornada parcial o pago por días/horas esos aportes tienen
+reglas propias (base mínima de 1 SMMLV si se trabaja todo el mes o cotización
+por semanas si se laboran días sueltos).
+
+Las entradas antiguas sin modalidad se leen como **tiempo completo**. En el lote
+las columnas `modalidad_jornada`, `horas_semanales`, `dias_semana`,
+`horas_por_dia`, `valor_dia`, `valor_hora` y `horas_pendientes` son opcionales;
+una fila sin ellas se procesa como tiempo completo.
+
 ## Stack
 
 - **Vite + React 19 + TypeScript** (UI)
@@ -63,6 +94,7 @@ src/
 │   ├── fechas.ts      # Utilidades de fechas
 │   ├── parametros.ts  # SMMLV, auxilio, UVT por año
 │   ├── formato.ts     # Formato COP / números
+│   ├── jornada.ts     # Modalidades de jornada y mínimos proporcionales
 │   ├── formulario.ts  # Conversión formulario <-> entrada
 │   ├── validacion.ts  # Validación de entradas
 │   ├── xlsx.ts        # Procesamiento por lote (Excel)

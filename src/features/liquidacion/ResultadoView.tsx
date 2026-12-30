@@ -5,6 +5,11 @@ import writeXlsxFile from 'write-excel-file/browser'
 import { resultadosDatos } from '../../engine/xlsx'
 import { formatearFecha } from '../../engine/fechas'
 import { formatCOP, formatDias } from '../../engine/formato'
+import {
+  ETIQUETAS_MODALIDAD,
+  modalidadDe,
+  resumenJornada,
+} from '../../engine/jornada'
 import { descargarPDF } from '../../engine/pdf'
 import type { ResultadoLiquidacion } from '../../engine/types'
 import { cargarDatosEmpresa } from '../../lib/empresa'
@@ -39,6 +44,9 @@ export function ResultadoView({
   const { entrada } = resultado
   const nombre = entrada.empleado.nombre || 'Trabajador'
   const empresa = cargarDatosEmpresa()
+  const modalidad = modalidadDe(entrada.contrato)
+  const resumen = resumenJornada(entrada.contrato, resultado.parametros.anio)
+  const tieneHoras = resultado.conceptos.some((concepto) => concepto.unidad === 'horas')
 
   function exportarExcel() {
     void writeXlsxFile(resultadosDatos([{ fila: 1, entrada, resultado }])).toFile(
@@ -67,7 +75,11 @@ export function ResultadoView({
             {formatearFecha(entrada.contrato.fechaIngreso)} a{' '}
             {formatearFecha(entrada.contrato.fechaRetiro)} · {resultado.diasTotales}{' '}
             días · {ETIQUETAS_MOTIVO[entrada.terminacion.motivo] ?? entrada.terminacion.motivo}
+            {modalidad !== 'completa' ? ` · ${ETIQUETAS_MODALIDAD[modalidad]}` : ''}
           </p>
+          {resumen ? (
+            <p className="mt-1 text-[12px] leading-relaxed text-teal-700">{resumen}</p>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -164,7 +176,9 @@ export function ResultadoView({
               <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] uppercase tracking-wide text-slate-500">
                 <th className="px-4 py-2.5 font-medium">Concepto</th>
                 <th className="px-4 py-2.5 text-right font-medium">Base</th>
-                <th className="px-4 py-2.5 text-right font-medium">Días</th>
+                <th className="px-4 py-2.5 text-right font-medium">
+                  {tieneHoras ? 'Días / Horas' : 'Días'}
+                </th>
                 <th className="px-4 py-2.5 font-medium">Fórmula</th>
                 <th className="px-4 py-2.5 text-right font-medium">Valor</th>
                 <th className="px-4 py-2.5 font-medium">Norma</th>
@@ -195,6 +209,7 @@ export function ResultadoView({
                   </td>
                   <td className="px-4 py-3 text-right align-top text-slate-600">
                     {formatDias(concepto.dias)}
+                    {concepto.unidad === 'horas' ? ' h' : ''}
                   </td>
                   <td className="px-4 py-3 align-top font-mono text-[11px] text-slate-500">
                     {concepto.formula}
@@ -237,8 +252,8 @@ export function ResultadoView({
                 {concepto.formula}
               </p>
               <p className="mt-1 text-[10.5px] text-slate-400">
-                Base {formatCOP(concepto.base)} · {formatDias(concepto.dias)} días ·{' '}
-                {concepto.norma}
+                Base {formatCOP(concepto.base)} · {formatDias(concepto.dias)}{' '}
+                {concepto.unidad === 'horas' ? 'horas' : 'días'} · {concepto.norma}
               </p>
               {concepto.nota ? (
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-500">

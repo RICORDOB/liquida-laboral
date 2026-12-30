@@ -2,7 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { Icon } from './components/Icon'
 import type { IconName } from './components/Icon'
 import { Button } from './components/ui'
-import { FORMULARIO_INICIAL, formularioDesdeEntrada } from './engine/formulario'
+import {
+  FORMULARIO_INICIAL,
+  formularioDesdeEntrada,
+  normalizarFormulario,
+} from './engine/formulario'
 import type { FormularioLiquidacion, ResultadoLiquidacion } from './engine/types'
 import { GuiaView } from './features/guia/GuiaView'
 import { EmpresaView } from './features/empresa/EmpresaView'
@@ -36,7 +40,7 @@ const ANIO_ACTUAL = new Date().getFullYear()
 export default function App() {
   const [vista, setVista] = useState<Vista>('liquidacion')
   const [formulario, setFormulario] = useState<FormularioLiquidacion>(() => {
-    return cargarBorrador() ?? FORMULARIO_INICIAL
+    return normalizarFormulario(cargarBorrador())
   })
   const [casos, setCasos] = useState<CasoGuardado[]>(() => listarCasos())
   const [avisoAceptado, setAvisoAceptado] = useState<boolean>(() => {

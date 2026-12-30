@@ -69,6 +69,7 @@ const CASOS_ESPECIALES = [
   'Trabajadores del servicio doméstico (detalles propios)',
   'Contratos con suspensión, licencias o incapacidades',
   'Remuneración variable con topes y promedios especiales',
+  'Aportes a seguridad social con reglas propias en jornada parcial o días sueltos',
 ]
 
 const FAQ = [
@@ -111,6 +112,16 @@ const FAQ = [
     pregunta: '¿Qué es la sanción por mora?',
     respuesta:
       'Si no pagas la liquidación al terminar el contrato, debes un día de salario por cada día de retraso, hasta un máximo de 24 meses (Art. 65 CST). La app te permite estimarla con la fecha de pago.',
+  },
+  {
+    pregunta: '¿Cómo liquido a un trabajador de medio tiempo o que trabaja por horas o por días?',
+    respuesta:
+      'En «Salario y base de prestaciones» elige la modalidad en «Jornada y forma de pago». En medio tiempo ingresa las horas semanales y el salario mensual real; en pago por días o por horas ingresa la tarifa y la frecuencia semanal. La app calcula el salario mensual equivalente (tarifa × días u horas por semana × 52/12) y lo usa para cesantías, intereses, prima, vacaciones e indemnización. El mínimo legal se compara contra el SMMLV proporcional a la jornada (42 horas semanales desde julio de 2026).',
+  },
+  {
+    pregunta: '¿El auxilio de transporte se paga completo en medio tiempo?',
+    respuesta:
+      'En jornada parcial (medio tiempo) con salario mensual se reconoce completo si el trabajador labora todos los días hábiles y el salario no supera 2 SMMLV. En pago por días u horas se reconoce proporcional a los días trabajados por semana, tomando 5 días hábiles como referencia; no se liquida por horas. Verifica siempre las reglas de seguridad social y el criterio del empleador o contador.',
   },
 ]
 

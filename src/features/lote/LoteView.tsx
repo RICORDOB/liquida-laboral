@@ -278,6 +278,13 @@ export function LoteView() {
               ['tipo_salario', 'fijo, variable o integral · por defecto: fijo'],
               ['motivo_terminacion', 'renuncia, despido_sin_justa, etc. · por defecto: fin_plazo'],
               ['modo_prima', 'semestral, anual, todo o ultimo_pago · por defecto: semestral'],
+              ['modalidad_jornada', 'completa, parcial, por_dias o por_horas · por defecto: completa'],
+              ['horas_semanales', 'Horas/semana en jornada parcial o pago por horas'],
+              ['dias_semana', 'Días/semana en pago por días o por horas · por defecto: 5'],
+              ['horas_por_dia', 'Horas/día en pago por días · por defecto: 8'],
+              ['valor_dia', 'Valor por día trabajado (modalidad por_dias)'],
+              ['valor_hora', 'Valor por hora trabajada (modalidad por_horas)'],
+              ['horas_pendientes', 'Horas pendientes de pago (modalidad por_horas)'],
             ].map(([campo, descripcion]) => (
               <div key={campo} className="flex items-start justify-between gap-3">
                 <code className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10.5px] text-slate-700">
@@ -288,7 +295,9 @@ export function LoteView() {
             ))}
             <p className="pt-2 text-[11px] text-slate-400">
               Los datos faltantes se llenan con valores por defecto y se marcan
-              como alerta. Las filas con errores se listan aparte para corregirlas.
+              como alerta. Si usas una modalidad de pago distinta a completa,
+              completa las columnas de jornada o tarifa que correspondan. Las filas
+              con errores se listan aparte para corregirlas.
             </p>
           </div>
         </Card>

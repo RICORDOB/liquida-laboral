@@ -14,10 +14,17 @@ import {
 } from '../../components/ui'
 import { calcularLiquidacion } from '../../engine/calculo'
 import { aEntrada, FORMULARIO_INICIAL, modoPrimaEfectivo } from '../../engine/formulario'
-import { formatCOP } from '../../engine/formato'
+import { formatCOP, formatNumero } from '../../engine/formato'
+import {
+  ETIQUETAS_MODALIDAD,
+  jornadaMaximaAnio,
+  minimoProporcional,
+  salarioMensualEquivalente,
+} from '../../engine/jornada'
 import { ANIOS_DISPONIBLES, anioVigente, getParametros } from '../../engine/parametros'
 import type {
   FormularioLiquidacion,
+  ModalidadJornada,
   ModoPrima,
   MotivoTerminacion,
   ResultadoLiquidacion,
@@ -38,6 +45,23 @@ const ETIQUETAS_SALARIO: Record<TipoSalario, string> = {
   fijo: 'Fijo',
   variable: 'Variable',
   integral: 'Integral',
+}
+
+const MODALIDADES: readonly ModalidadJornada[] = [
+  'completa',
+  'parcial',
+  'por_dias',
+  'por_horas',
+]
+
+const AYUDA_MODALIDAD: Record<ModalidadJornada, string> = {
+  completa: 'Jornada completa con salario mensual (comportamiento habitual).',
+  parcial:
+    'Medio tiempo u otra jornada reducida con salario mensual. El mínimo legal y las prestaciones se calculan de forma proporcional a las horas.',
+  por_dias:
+    'Pago por día trabajado. El salario mensual equivalente se obtiene con valor día × días/semana × 52/12.',
+  por_horas:
+    'Pago por hora trabajada. El salario mensual equivalente se obtiene con valor hora × horas/semana × 52/12.',
 }
 
 const ETIQUETAS_CONTRATO: Record<TipoContrato, string> = {
@@ -92,6 +116,30 @@ export function LiquidacionView({
   const parametros = getParametros(Number(formulario.anioParametros) || anioVigente())
   const modoPrimaActual = modoPrimaEfectivo(formulario.modoPrima, formulario.ultimoPagoPrima)
   const error = (campo: string) => (mostrarErrores ? erroresPorCampo.get(campo) : undefined)
+  const modalidad = formulario.modalidadJornada ?? 'completa'
+  const esTarifa = modalidad === 'por_dias' || modalidad === 'por_horas'
+  const esMinimo = formulario.salarioEsMinimo
+  const jornadaMaxima = jornadaMaximaAnio(parametros.anio)
+  const salarioEquivalente =
+    modalidad === 'completa' ? 0 : salarioMensualEquivalente(entrada.contrato, parametros)
+  const minimosJornada =
+    modalidad === 'completa' ? null : minimoProporcional(entrada.contrato, parametros, parametros.anio)
+
+  function cambiarModalidad(valor: ModalidadJornada) {
+    const tarifa = valor === 'por_dias' || valor === 'por_horas'
+    setFormulario({
+      ...formulario,
+      modalidadJornada: valor,
+      // El salario integral y el variable no aplican a pago por tarifa; el
+      // integral tampoco a jornada parcial. Se evita dejar un dato oculto.
+      tipoSalario:
+        tarifa || (valor === 'parcial' && formulario.tipoSalario === 'integral')
+          ? 'fijo'
+          : formulario.tipoSalario,
+      // En pago por horas el pendiente se mide en horas, no en días.
+      ...(valor === 'por_horas' ? { diasSalarioPendiente: '0' } : {}),
+    })
+  }
 
   function actualizar<K extends keyof FormularioLiquidacion>(
     campo: K,
@@ -140,6 +188,26 @@ export function LiquidacionView({
     setGuardado(true)
     window.setTimeout(() => setGuardado(false), 2500)
   }
+
+  const campoAnio = (
+    <Field
+      label="Año de parámetros"
+      htmlFor="anioParametros"
+      hint="Define SMMLV, auxilio y UVT aplicables."
+    >
+      <Select
+        id="anioParametros"
+        value={formulario.anioParametros}
+        onChange={(event) => actualizar('anioParametros', event.target.value)}
+      >
+        {ANIOS_DISPONIBLES.map((anio) => (
+          <option key={anio} value={anio}>
+            {anio}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  )
 
   if (paso === 'resultado' && resultadoFinal) {
     return (
@@ -305,119 +373,304 @@ export function LiquidacionView({
                 checked={formulario.salarioEsMinimo}
                 onChange={(valor) => actualizar('salarioEsMinimo', valor)}
                 label="El trabajador devenga el salario mínimo"
-                hint="Se usa el SMMLV y el auxilio vigentes en cada año del contrato, para liquidar periodos anteriores con el valor correcto."
+                hint={
+                  esMinimo
+                    ? modalidad === 'completa'
+                      ? 'Se usa el SMMLV y el auxilio vigentes en cada año del contrato, para liquidar periodos anteriores con el valor correcto.'
+                      : 'Se usa el SMMLV proporcional a la jornada (o el mínimo por día/hora) y el auxilio vigentes en cada año del contrato.'
+                    : 'Márcalo si el trabajador gana el salario mínimo; se calculará automáticamente según la jornada.'
+                }
               />
 
-              {formulario.salarioEsMinimo ? (
+              {esMinimo ? (
                 <Alert variante="info" titulo="Salario mínimo por año">
-                  No necesitas ingresar el salario: cada año se toma el SMMLV y el
-                  auxilio de transporte de ese año. Puedes desactivar el auxilio abajo
-                  si hay un acuerdo entre las partes.
+                  {modalidad === 'completa'
+                    ? 'No necesitas ingresar el salario: cada año se toma el SMMLV y el auxilio de transporte de ese año. Puedes desactivar el auxilio abajo si hay un acuerdo entre las partes.'
+                    : 'No necesitas ingresar el salario ni la tarifa: cada año se toma el SMMLV proporcional a la jornada (o el mínimo por día/hora) y el auxilio de transporte de ese año.'}
                 </Alert>
               ) : null}
 
               <div>
                 <span className="mb-1.5 block text-[13px] font-medium text-slate-700">
-                  Tipo de salario
+                  Jornada y forma de pago
                 </span>
-                <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
-                  {(['fijo', 'variable', 'integral'] as const).map((tipo) => (
+                <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 sm:grid-cols-4">
+                  {MODALIDADES.map((opcion) => (
                     <button
-                      key={tipo}
+                      key={opcion}
                       type="button"
-                      disabled={formulario.salarioEsMinimo}
-                      onClick={() => actualizar('tipoSalario', tipo)}
+                      aria-pressed={modalidad === opcion}
+                      onClick={() => cambiarModalidad(opcion)}
                       className={`rounded-lg px-2 py-1.5 text-[12.5px] font-medium transition ${
-                        formulario.salarioEsMinimo
-                          ? 'cursor-not-allowed opacity-40'
-                          : formulario.tipoSalario === tipo
-                            ? 'bg-white text-slate-900 shadow-sm'
-                            : 'text-slate-500 hover:text-slate-700'
+                        modalidad === opcion
+                          ? 'bg-white text-slate-900 shadow-sm'
+                          : 'text-slate-500 hover:text-slate-700'
                       }`}
                     >
-                      {ETIQUETAS_SALARIO[tipo]}
+                      {ETIQUETAS_MODALIDAD[opcion]}
                     </button>
                   ))}
                 </div>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                  {AYUDA_MODALIDAD[modalidad]}
+                </p>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field
-                  label="Salario básico mensual"
-                  htmlFor="salarioBasico"
-                  error={error('salarioBasico')}
-                  hint={
-                    formulario.salarioEsMinimo
-                      ? 'Automático: se usa el SMMLV de cada año.'
-                      : 'Sin auxilio de transporte ni pagos variables.'
-                  }
-                >
-                  <MoneyInput
-                    id="salarioBasico"
-                    value={formulario.salarioBasico}
-                    onChange={(event) => actualizar('salarioBasico', event.target.value)}
-                    placeholder={
-                      formulario.salarioEsMinimo ? 'Automático (SMMLV por año)' : '1.750.905'
-                    }
-                    disabled={formulario.salarioEsMinimo}
-                  />
-                </Field>
+              {modalidad === 'completa' || modalidad === 'parcial' ? (
+                <div>
+                  <span className="mb-1.5 block text-[13px] font-medium text-slate-700">
+                    Tipo de salario
+                  </span>
+                  <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+                    {(['fijo', 'variable', 'integral'] as const).map((tipo) => {
+                      const bloqueado =
+                        esMinimo || (tipo === 'integral' && modalidad !== 'completa')
+                      return (
+                        <button
+                          key={tipo}
+                          type="button"
+                          disabled={bloqueado}
+                          onClick={() => actualizar('tipoSalario', tipo)}
+                          className={`rounded-lg px-2 py-1.5 text-[12.5px] font-medium transition ${
+                            bloqueado
+                              ? 'cursor-not-allowed opacity-40'
+                              : formulario.tipoSalario === tipo
+                                ? 'bg-white text-slate-900 shadow-sm'
+                                : 'text-slate-500 hover:text-slate-700'
+                          }`}
+                        >
+                          {ETIQUETAS_SALARIO[tipo]}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              ) : null}
 
-                {formulario.tipoSalario === 'variable' ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {modalidad === 'completa' || modalidad === 'parcial' ? (
                   <Field
-                    label="Promedio mensual de variables"
-                    htmlFor="promedioVariable"
-                    error={error('promedioVariable')}
-                    hint="Comisiones, bonos u horas extras de los últimos 12 meses."
+                    label="Salario básico mensual"
+                    htmlFor="salarioBasico"
+                    error={error('salarioBasico')}
+                    hint={
+                      esMinimo
+                        ? modalidad === 'parcial'
+                          ? 'Automático: se usa el SMMLV proporcional a la jornada.'
+                          : 'Automático: se usa el SMMLV de cada año.'
+                        : modalidad === 'parcial'
+                          ? 'Salario mensual real pactado para la jornada parcial, sin auxilio ni variables.'
+                          : 'Sin auxilio de transporte ni pagos variables.'
+                    }
                   >
                     <MoneyInput
-                      id="promedioVariable"
-                      value={formulario.promedioVariable}
-                      onChange={(event) =>
-                        actualizar('promedioVariable', event.target.value)
+                      id="salarioBasico"
+                      value={formulario.salarioBasico}
+                      onChange={(event) => actualizar('salarioBasico', event.target.value)}
+                      placeholder={
+                        esMinimo
+                          ? modalidad === 'parcial'
+                            ? 'Automático (SMMLV proporcional)'
+                            : 'Automático (SMMLV por año)'
+                          : '1.750.905'
                       }
-                      placeholder="0"
+                      disabled={esMinimo}
                     />
                   </Field>
-                ) : (
+                ) : null}
+
+                {modalidad === 'parcial' ? (
                   <Field
-                    label="Año de parámetros"
-                    htmlFor="anioParametros"
-                    hint="Define SMMLV, auxilio y UVT aplicables."
+                    label="Horas semanales"
+                    htmlFor="horasSemanales"
+                    error={error('horasSemanales')}
+                    hint={`La jornada máxima legal es de ${formatNumero(jornadaMaxima)} horas semanales.`}
                   >
-                    <Select
-                      id="anioParametros"
-                      value={formulario.anioParametros}
+                    <TextInput
+                      id="horasSemanales"
+                      type="number"
+                      min="1"
+                      step="0.5"
+                      value={formulario.horasSemanales}
                       onChange={(event) =>
-                        actualizar('anioParametros', event.target.value)
+                        actualizar('horasSemanales', event.target.value)
+                      }
+                    />
+                  </Field>
+                ) : null}
+
+                {modalidad === 'por_dias' ? (
+                  <>
+                    <Field
+                      label="Valor del día"
+                      htmlFor="valorDia"
+                      error={error('valorDia')}
+                      hint={
+                        esMinimo
+                          ? 'Automático: se usa el mínimo proporcional por día.'
+                          : 'Valor pactado por cada día trabajado.'
                       }
                     >
-                      {ANIOS_DISPONIBLES.map((anio) => (
-                        <option key={anio} value={anio}>
-                          {anio}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
+                      <MoneyInput
+                        id="valorDia"
+                        value={formulario.valorDia}
+                        onChange={(event) => actualizar('valorDia', event.target.value)}
+                        placeholder={
+                          esMinimo && minimosJornada
+                            ? formatCOP(minimosJornada.dia)
+                            : '0'
+                        }
+                        disabled={esMinimo}
+                      />
+                    </Field>
+                    <Field
+                      label="Días por semana"
+                      htmlFor="diasSemana"
+                      error={error('diasSemana')}
+                      hint="Días trabajados en una semana (1 a 7)."
+                    >
+                      <TextInput
+                        id="diasSemana"
+                        type="number"
+                        min="1"
+                        max="7"
+                        step="1"
+                        value={formulario.diasSemana}
+                        onChange={(event) => actualizar('diasSemana', event.target.value)}
+                      />
+                    </Field>
+                    <Field
+                      label="Horas por día"
+                      htmlFor="horasPorDia"
+                      error={error('horasPorDia')}
+                      hint="Se usan para el mínimo legal proporcional y la jornada."
+                    >
+                      <TextInput
+                        id="horasPorDia"
+                        type="number"
+                        min="1"
+                        max="24"
+                        step="0.5"
+                        value={formulario.horasPorDia}
+                        onChange={(event) => actualizar('horasPorDia', event.target.value)}
+                      />
+                    </Field>
+                  </>
+                ) : null}
+
+                {modalidad === 'por_horas' ? (
+                  <>
+                    <Field
+                      label="Valor de la hora"
+                      htmlFor="valorHora"
+                      error={error('valorHora')}
+                      hint={
+                        esMinimo
+                          ? 'Automático: se usa el mínimo proporcional por hora.'
+                          : 'Valor pactado por cada hora trabajada.'
+                      }
+                    >
+                      <MoneyInput
+                        id="valorHora"
+                        value={formulario.valorHora}
+                        onChange={(event) => actualizar('valorHora', event.target.value)}
+                        placeholder={
+                          esMinimo && minimosJornada
+                            ? formatCOP(minimosJornada.hora)
+                            : '0'
+                        }
+                        disabled={esMinimo}
+                      />
+                    </Field>
+                    <Field
+                      label="Horas por semana"
+                      htmlFor="horasSemanales"
+                      error={error('horasSemanales')}
+                      hint={`La jornada máxima legal es de ${formatNumero(jornadaMaxima)} horas semanales.`}
+                    >
+                      <TextInput
+                        id="horasSemanales"
+                        type="number"
+                        min="1"
+                        step="0.5"
+                        value={formulario.horasSemanales}
+                        onChange={(event) =>
+                          actualizar('horasSemanales', event.target.value)
+                        }
+                      />
+                    </Field>
+                    <Field
+                      label="Días por semana"
+                      htmlFor="diasSemana"
+                      error={error('diasSemana')}
+                      hint="Días trabajados en una semana (1 a 7); define el auxilio proporcional."
+                    >
+                      <TextInput
+                        id="diasSemana"
+                        type="number"
+                        min="1"
+                        max="7"
+                        step="1"
+                        value={formulario.diasSemana}
+                        onChange={(event) => actualizar('diasSemana', event.target.value)}
+                      />
+                    </Field>
+                  </>
+                ) : null}
+
+                {modalidad === 'completa' || modalidad === 'parcial' ? (
+                  formulario.tipoSalario === 'variable' ? (
+                    <Field
+                      label="Promedio mensual de variables"
+                      htmlFor="promedioVariable"
+                      error={error('promedioVariable')}
+                      hint="Comisiones, bonos u horas extras de los últimos 12 meses."
+                    >
+                      <MoneyInput
+                        id="promedioVariable"
+                        value={formulario.promedioVariable}
+                        onChange={(event) =>
+                          actualizar('promedioVariable', event.target.value)
+                        }
+                        placeholder="0"
+                      />
+                    </Field>
+                  ) : (
+                    campoAnio
+                  )
+                ) : (
+                  campoAnio
                 )}
               </div>
 
-              {formulario.tipoSalario === 'variable' ? (
-                <Field label="Año de parámetros" htmlFor="anioParametros">
-                  <Select
-                    id="anioParametros"
-                    value={formulario.anioParametros}
-                    onChange={(event) =>
-                      actualizar('anioParametros', event.target.value)
-                    }
-                  >
-                    {ANIOS_DISPONIBLES.map((anio) => (
-                      <option key={anio} value={anio}>
-                        {anio}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
+              {!esTarifa && formulario.tipoSalario === 'variable' ? campoAnio : null}
+
+              {modalidad !== 'completa' && minimosJornada ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3 text-[11.5px] leading-relaxed text-slate-600">
+                  <p>
+                    Salario mensual equivalente para prestaciones:{' '}
+                    <strong className="font-semibold text-slate-900">
+                      {formatCOP(salarioEquivalente)}
+                    </strong>
+                    {modalidad === 'por_dias'
+                      ? ' (valor día × días/semana × 52/12)'
+                      : modalidad === 'por_horas'
+                        ? ' (valor hora × horas/semana × 52/12)'
+                        : null}
+                  </p>
+                  <p className="mt-1">
+                    Mínimo proporcional ({formatNumero(jornadaMaxima)} h/semana en{' '}
+                    {parametros.anio}):{' '}
+                    <strong className="font-semibold text-slate-900">
+                      {modalidad === 'por_horas'
+                        ? `${formatCOP(minimosJornada.hora)} por hora`
+                        : modalidad === 'por_dias'
+                          ? `${formatCOP(minimosJornada.dia)} por día`
+                          : `${formatCOP(minimosJornada.mes)} al mes`}
+                    </strong>
+                    {esTarifa ? ` · ${formatCOP(minimosJornada.mes)} al mes` : null}
+                  </p>
+                </div>
               ) : null}
 
               <Checkbox
@@ -426,13 +679,17 @@ export function LiquidacionView({
                 onChange={(valor) => actualizar('recibeAuxilioTransporte', valor)}
                 label="Recibe auxilio de transporte"
                 hint={
-                  formulario.salarioEsMinimo
-                    ? 'Con salario mínimo normalmente aplica. Desmárcalo si hay un acuerdo entre las partes para no pagarlo: se liquidará sin auxilio.'
-                    : `Aplica hasta 2 SMMLV (${formatCOP(parametros.smmlv * 2)}). Se suma a la base de cesantías y prima. Desmárcalo si hay un acuerdo entre las partes.`
+                  esTarifa
+                    ? `Aplica hasta 2 SMMLV (${formatCOP(parametros.smmlv * 2)}) y se liquida proporcional a los días trabajados por semana (referencia 5 días hábiles). Se suma a la base de cesantías y prima.`
+                    : esMinimo
+                      ? 'Con salario mínimo normalmente aplica. Desmárcalo si hay un acuerdo entre las partes para no pagarlo: se liquidará sin auxilio.'
+                      : `Aplica hasta 2 SMMLV (${formatCOP(parametros.smmlv * 2)}). Se suma a la base de cesantías y prima. Desmárcalo si hay un acuerdo entre las partes.`
                 }
               />
 
-              {formulario.tipoSalario === 'integral' && !formulario.salarioEsMinimo ? (
+              {formulario.tipoSalario === 'integral' &&
+              !esMinimo &&
+              modalidad === 'completa' ? (
                 <Alert variante="info" titulo="Salario integral">
                   Las cesantías, intereses y prima ya están incluidos en el factor
                   prestacional. Solo se liquidan vacaciones, salario pendiente e
@@ -485,23 +742,47 @@ export function LiquidacionView({
                   />
                 </Field>
 
-                <Field
-                  label="Días de salario pendiente"
-                  htmlFor="diasSalarioPendiente"
-                  error={error('diasSalarioPendiente')}
-                  hint="Días del último periodo que aún no se han pagado."
-                >
-                  <TextInput
-                    id="diasSalarioPendiente"
-                    type="number"
-                    min="0"
-                    step="0.5"
-                    value={formulario.diasSalarioPendiente}
-                    onChange={(event) =>
-                      actualizar('diasSalarioPendiente', event.target.value)
+                {modalidad === 'por_horas' ? (
+                  <Field
+                    label="Horas pendientes de pago"
+                    htmlFor="horasPendientes"
+                    error={error('horasPendientes')}
+                    hint="Horas del último periodo que aún no se han pagado. Se liquidan a valor hora."
+                  >
+                    <TextInput
+                      id="horasPendientes"
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={formulario.horasPendientes}
+                      onChange={(event) =>
+                        actualizar('horasPendientes', event.target.value)
+                      }
+                    />
+                  </Field>
+                ) : (
+                  <Field
+                    label="Días de salario pendiente"
+                    htmlFor="diasSalarioPendiente"
+                    error={error('diasSalarioPendiente')}
+                    hint={
+                      modalidad === 'por_dias'
+                        ? 'Días trabajados del último periodo que aún no se han pagado. Se liquidan a valor día.'
+                        : 'Días del último periodo que aún no se han pagado.'
                     }
-                  />
-                </Field>
+                  >
+                    <TextInput
+                      id="diasSalarioPendiente"
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={formulario.diasSalarioPendiente}
+                      onChange={(event) =>
+                        actualizar('diasSalarioPendiente', event.target.value)
+                      }
+                    />
+                  </Field>
+                )}
 
               </div>
 
@@ -649,7 +930,9 @@ export function LiquidacionView({
               </p>
               <p className="mt-1 text-[11.5px] text-slate-400">
                 {preview
-                  ? `${preview.diasTotales} días liquidados · ${preview.conceptos.length} conceptos`
+                  ? `${preview.diasTotales} días liquidados · ${preview.conceptos.length} conceptos${
+                      modalidad !== 'completa' ? ` · ${ETIQUETAS_MODALIDAD[modalidad]}` : ''
+                    }`
                   : 'Completa los datos para ver el cálculo'}
               </p>
             </div>
@@ -667,6 +950,14 @@ export function LiquidacionView({
                   {preview ? formatCOP(preview.totalDeducciones) : '—'}
                 </span>
               </div>
+              {preview && modalidad !== 'completa' ? (
+                <div className="flex items-center justify-between text-[12.5px]">
+                  <span className="text-slate-500">Salario mensual equivalente</span>
+                  <span className="font-medium text-slate-900">
+                    {formatCOP(preview.salarioOrdinario)}
+                  </span>
+                </div>
+              ) : null}
               <div className="flex items-center justify-between text-[12.5px]">
                 <span className="text-slate-500">Base de prestaciones</span>
                 <span className="font-medium text-slate-900">

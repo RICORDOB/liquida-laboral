@@ -1,6 +1,8 @@
 import { calcularLiquidacion } from './calculo'
+import { modalidadDe, resumenJornada } from './jornada'
 import type {
   EntradaLiquidacion,
+  ModalidadJornada,
   ModoPrima,
   MotivoTerminacion,
   ResultadoLiquidacion,
@@ -90,6 +92,20 @@ const ALIAS: Record<string, string> = {
   otras_deducciones: 'otras_deducciones',
   retencion_fuente: 'retencion_fuente',
   fecha_fin_contrato: 'fecha_fin_contrato',
+  modalidad_jornada: 'modalidad_jornada',
+  modalidad: 'modalidad_jornada',
+  jornada: 'modalidad_jornada',
+  horas_semanales: 'horas_semanales',
+  horas_semana: 'horas_semanales',
+  dias_semana: 'dias_semana',
+  dias_por_semana: 'dias_semana',
+  horas_por_dia: 'horas_por_dia',
+  horas_dia: 'horas_por_dia',
+  valor_dia: 'valor_dia',
+  valor_dia_trabajado: 'valor_dia',
+  valor_hora: 'valor_hora',
+  tarifa_hora: 'valor_hora',
+  horas_pendientes: 'horas_pendientes',
 }
 
 function normalizarTexto(valor: string): string {
@@ -252,6 +268,25 @@ function leer(fila: Record<string, string>, campo: string): string {
   return (fila[campo] ?? '').trim()
 }
 
+/**
+ * Interpreta `modalidad_jornada`. Vacía devuelve `undefined` para conservar
+ * el comportamiento original (tiempo completo).
+ */
+function aModalidadJornada(valor: string): ModalidadJornada | undefined {
+  const limpio = normalizarTexto(valor).replace(/[^a-z0-9]/g, '')
+  if (!limpio) return undefined
+  if (limpio.includes('hora')) return 'por_horas'
+  if (limpio.includes('dia')) return 'por_dias'
+  if (
+    limpio.includes('parcial') ||
+    limpio.includes('medio') ||
+    limpio.includes('tiempo_parcial')
+  ) {
+    return 'parcial'
+  }
+  return 'completa'
+}
+
 /** Convierte una celda de Excel a texto plano para reutilizar el mapeo existente. */
 function celdaATexto(celda: CeldaLote): string {
   if (celda === null || celda === undefined) return ''
@@ -324,6 +359,13 @@ export const CAMPOS_LOTE = [
   'fecha_pago_liquidacion',
   'otras_deducciones',
   'retencion_fuente',
+  'modalidad_jornada',
+  'horas_semanales',
+  'dias_semana',
+  'horas_por_dia',
+  'valor_dia',
+  'valor_hora',
+  'horas_pendientes',
 ] as const
 
 /**
@@ -454,6 +496,22 @@ export function parsearLote(filas: CeldaLote[][], anioParametros: number): Resul
 
     const nombre = leer(fila, 'nombre')
     const documento = leer(fila, 'documento')
+    const modalidad = aModalidadJornada(leer(fila, 'modalidad_jornada'))
+    // Los campos opcionales solo se asignan si la columna trae valor: así una
+    // fila sin datos de jornada conserva los valores por defecto del motor.
+    const opcional = (
+      campo: string,
+      convertir: (valor: string) => number,
+    ): number | undefined => {
+      const texto = leer(fila, campo)
+      return texto === '' ? undefined : convertir(texto)
+    }
+    const horasSemanales = opcional('horas_semanales', aDecimal)
+    const diasSemana = opcional('dias_semana', aDecimal)
+    const horasPorDia = opcional('horas_por_dia', aDecimal)
+    const valorDia = opcional('valor_dia', aMoneda)
+    const valorHora = opcional('valor_hora', aMoneda)
+    const horasPendientes = opcional('horas_pendientes', aDecimal)
 
     const entrada: EntradaLiquidacion = {
       empleado: { nombre, documento },
@@ -467,11 +525,18 @@ export function parsearLote(filas: CeldaLote[][], anioParametros: number): Resul
         promedioVariable: aMoneda(leer(fila, 'promedio_variable')),
         recibeAuxilioTransporte: aBooleano(leer(fila, 'auxilio_transporte')),
         salarioEsMinimo: aBooleano(leer(fila, 'salario_minimo')),
+        ...(modalidad ? { modalidadJornada: modalidad } : {}),
+        ...(horasSemanales !== undefined ? { horasSemanales } : {}),
+        ...(diasSemana !== undefined ? { diasSemana } : {}),
+        ...(horasPorDia !== undefined ? { horasPorDia } : {}),
+        ...(valorDia !== undefined ? { valorDia } : {}),
+        ...(valorHora !== undefined ? { valorHora } : {}),
       },
       terminacion: {
         motivo: aMotivo(leer(fila, 'motivo_terminacion')),
         diasVacacionesDisfrutados: aDecimal(leer(fila, 'vacaciones_disfrutadas')),
         diasSalarioPendiente: aDecimal(leer(fila, 'dias_salario_pendiente')),
+        ...(horasPendientes !== undefined ? { horasPendientes } : {}),
         cesantiasConsignadasHasta: aFecha(leer(fila, 'cesantias_consignadas_hasta')),
         ultimoPagoPrima: aFecha(leer(fila, 'ultimo_pago_prima')),
         modoPrima: aModoPrima(leer(fila, 'modo_prima')),
@@ -586,6 +651,13 @@ const ENCABEZADOS_PLANTILLA = [
   'fecha_pago_liquidacion',
   'otras_deducciones',
   'retencion_fuente',
+  'modalidad_jornada',
+  'horas_semanales',
+  'dias_semana',
+  'horas_por_dia',
+  'valor_dia',
+  'valor_hora',
+  'horas_pendientes',
 ]
 
 const FILA_EJEMPLO: ValorCelda[] = [
@@ -611,6 +683,13 @@ const FILA_EJEMPLO: ValorCelda[] = [
   '',
   0,
   0,
+  'completa',
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
 ]
 
 /** Filas de la plantilla mínima: encabezados + una fila de ejemplo. */
@@ -631,6 +710,8 @@ export function resultadosDatos(filas: FilaLote[]): CeldaXlsx[][] {
     'nombre',
     'fecha_ingreso',
     'fecha_retiro',
+    'modalidad_jornada',
+    'jornada',
     'dias',
     'salario_base',
     'auxilio',
@@ -655,6 +736,8 @@ export function resultadosDatos(filas: FilaLote[]): CeldaXlsx[][] {
       entrada.empleado.nombre,
       entrada.contrato.fechaIngreso,
       entrada.contrato.fechaRetiro,
+      modalidadDe(entrada.contrato),
+      resumenJornada(entrada.contrato, resultado.parametros.anio) ?? '',
       resultado.diasTotales,
       resultado.salarioOrdinario,
       resultado.auxilio,

@@ -57,4 +57,64 @@ test.describe('Liquidación individual', () => {
       page.getByText(/\$\s*5\.240\.000/).filter({ visible: true }).first(),
     ).toBeVisible()
   })
+
+  test('liquida medio tiempo con salario mensual real y horas semanales', async ({ page }) => {
+    await page.getByLabel('Nombre completo').fill('Ana María Pérez')
+    await page.getByLabel('Fecha de ingreso').fill('2026-01-01')
+    await page.getByLabel('Fecha de retiro').fill('2026-12-31')
+    await page.getByRole('button', { name: 'Medio tiempo' }).click()
+    await page.getByLabel('Salario básico mensual').fill('1000000')
+    await page.getByLabel('Horas semanales').fill('20')
+    await calcular(page)
+
+    await expect(page.getByText('Liquidación calculada')).toBeVisible()
+    await expect(
+      page.getByText(/Jornada parcial: 20 h\/semana/).filter({ visible: true }).first(),
+    ).toBeVisible()
+    await expect(
+      page.getByText(/2\.523\.534/).filter({ visible: true }).first(),
+    ).toBeVisible()
+  })
+
+  test('liquida por días con equivalencia mensual y auxilio proporcional', async ({ page }) => {
+    await page.getByLabel('Nombre completo').fill('Ana María Pérez')
+    await page.getByLabel('Fecha de ingreso').fill('2026-01-01')
+    await page.getByLabel('Fecha de retiro').fill('2026-12-31')
+    await page.getByRole('button', { name: 'Por días' }).click()
+    await page.getByLabel('Valor del día').fill('100000')
+    await page.getByLabel('Días por semana').fill('3')
+    await page.getByLabel('Horas por día').fill('8')
+    await calcular(page)
+
+    await expect(page.getByText('Liquidación calculada')).toBeVisible()
+    await expect(
+      page.getByText(/Pago por días:.*100\.000.*3 días\/semana/).filter({ visible: true }).first(),
+    ).toBeVisible()
+    await expect(
+      page.getByText(/2\.998\.121/).filter({ visible: true }).first(),
+    ).toBeVisible()
+  })
+
+  test('liquida por horas y salario pendiente en horas', async ({ page }) => {
+    await page.getByLabel('Nombre completo').fill('Ana María Pérez')
+    await page.getByLabel('Fecha de ingreso').fill('2026-01-01')
+    await page.getByLabel('Fecha de retiro').fill('2026-12-31')
+    await page.getByRole('button', { name: 'Por horas' }).click()
+    await page.getByLabel('Valor de la hora').fill('12000')
+    await page.getByLabel('Horas por semana').fill('20')
+    await page.getByLabel('Días por semana').fill('5')
+    await page.getByLabel('Horas pendientes de pago').fill('10')
+    await calcular(page)
+
+    await expect(page.getByText('Liquidación calculada')).toBeVisible()
+    await expect(
+      page.getByText(/Pago por horas:.*12\.000.*20 h\/semana/).filter({ visible: true }).first(),
+    ).toBeVisible()
+    await expect(
+      page.getByText('Salario pendiente por horas').filter({ visible: true }).first(),
+    ).toBeVisible()
+    await expect(
+      page.getByText(/2\.739\.492/).filter({ visible: true }).first(),
+    ).toBeVisible()
+  })
 })

@@ -290,3 +290,105 @@ describe('modo de prima en el lote', () => {
     ])
   })
 })
+
+describe('modalidad de jornada en el lote', () => {
+  it('lee la modalidad y los campos opcionales; sin columnas nuevas queda tiempo completo', () => {
+    const lote = parsearLote(
+      [
+        [
+          'documento',
+          'nombre',
+          'fecha_ingreso',
+          'fecha_retiro',
+          'salario_basico',
+          'modalidad_jornada',
+          'horas_semanales',
+        ],
+        ['123', 'Ana Pérez', '2026-01-01', '2026-12-31', '1000000', 'medio tiempo', '20'],
+        ['456', 'Juan Roto', '2026-01-01', '2026-12-31', '1750905', '', ''],
+      ],
+      2026,
+    )
+
+    expect(lote.errores).toHaveLength(0)
+    expect(lote.filas[0].entrada.contrato.modalidadJornada).toBe('parcial')
+    expect(lote.filas[0].entrada.contrato.horasSemanales).toBe(20)
+    expect(lote.filas[0].resultado.salarioOrdinario).toBe(1_000_000)
+    expect(lote.filas[1].entrada.contrato.modalidadJornada).toBeUndefined()
+    expect(lote.filas[1].entrada.contrato.horasSemanales).toBeUndefined()
+    expect(lote.filas[1].resultado.salarioOrdinario).toBe(1_750_905)
+  })
+
+  it('procesa filas por días y por horas sin salario_basico', () => {
+    const lote = parsearLote(
+      [
+        [
+          'documento',
+          'nombre',
+          'fecha_ingreso',
+          'fecha_retiro',
+          'modalidad_jornada',
+          'dias_semana',
+          'horas_por_dia',
+          'valor_dia',
+          'horas_semanales',
+          'valor_hora',
+          'horas_pendientes',
+          'auxilio_transporte',
+        ],
+        [
+          '123',
+          'Ana Pérez',
+          '2026-01-01',
+          '2026-12-31',
+          'por_dias',
+          '3',
+          '8',
+          '100000',
+          '',
+          '',
+          '',
+          'si',
+        ],
+        [
+          '456',
+          'Juan Roto',
+          '2026-01-01',
+          '2026-12-31',
+          'por_horas',
+          '5',
+          '',
+          '',
+          '20',
+          '12000',
+          '10',
+          'si',
+        ],
+      ],
+      2026,
+    )
+
+    expect(lote.errores).toHaveLength(0)
+    expect(lote.filas[0].resultado.salarioOrdinario).toBe(1_300_000)
+    expect(lote.filas[1].resultado.salarioOrdinario).toBe(1_040_000)
+    const pendiente = lote.filas[1].resultado.conceptos.find(
+      (concepto) => concepto.id === 'salario_pendiente',
+    )
+    expect(pendiente?.valor).toBe(120_000)
+    expect(pendiente?.unidad).toBe('horas')
+  })
+
+  it('bloquea la fila por días si falta el valor del día', () => {
+    const lote = parsearLote(
+      [
+        ['documento', 'nombre', 'fecha_ingreso', 'fecha_retiro', 'modalidad_jornada'],
+        ['123', 'Ana Pérez', '2026-01-01', '2026-12-31', 'por_dias'],
+      ],
+      2026,
+    )
+
+    expect(lote.filas).toHaveLength(0)
+    expect(lote.errores).toHaveLength(1)
+    expect(lote.errores[0].errores.join(' ')).toContain('valor del día')
+  })
+})

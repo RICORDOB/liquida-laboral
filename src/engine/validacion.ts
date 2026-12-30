@@ -1,4 +1,5 @@
 import { fechaValida } from './fechas'
+import { factorJornada, modalidadDe } from './jornada'
 import { getParametros, PARAMETROS } from './parametros'
 import type { EntradaLiquidacion, ErrorValidacion, ValidacionEntrada } from './types'
 
@@ -9,7 +10,19 @@ export type ModoValidacion = 'formulario' | 'lote'
  * advertencia y la fila se procesa igual (el motor ya aplica valores por
  * defecto y clampa negativos).
  */
-const CRITICOS_LOTE = new Set(['nombre', 'documento', 'fechaIngreso', 'fechaRetiro', 'salarioBasico'])
+const CRITICOS_LOTE = new Set([
+  'nombre',
+  'documento',
+  'fechaIngreso',
+  'fechaRetiro',
+  'salarioBasico',
+  'horasSemanales',
+  'diasSemana',
+  'horasPorDia',
+  'valorDia',
+  'valorHora',
+  'horasPendientes',
+])
 
 export function validarEntrada(
   entrada: EntradaLiquidacion,
@@ -58,8 +71,49 @@ export function validarEntrada(
     registrar('fechaRetiro', 'La fecha de retiro no puede ser anterior a la fecha de ingreso.')
   }
 
-  if (!contrato.salarioEsMinimo && contrato.salarioBasico <= 0) {
-    registrar('salarioBasico', 'El salario básico debe ser mayor que cero.')
+  const modalidad = modalidadDe(contrato)
+
+  if (!contrato.salarioEsMinimo) {
+    if (modalidad === 'completa' || modalidad === 'parcial') {
+      if (contrato.salarioBasico <= 0) {
+        registrar('salarioBasico', 'El salario básico debe ser mayor que cero.')
+      }
+    } else if (modalidad === 'por_dias') {
+      if ((contrato.valorDia ?? 0) <= 0) {
+        registrar('valorDia', 'El valor del día debe ser mayor que cero.')
+      }
+    } else if ((contrato.valorHora ?? 0) <= 0) {
+      registrar('valorHora', 'El valor de la hora debe ser mayor que cero.')
+    }
+  }
+
+  if (modalidad === 'parcial' || modalidad === 'por_horas') {
+    if ((contrato.horasSemanales ?? 0) <= 0) {
+      registrar('horasSemanales', 'Indica cuántas horas trabaja por semana (mayor que cero).')
+    } else if ((contrato.horasSemanales ?? 0) > 168) {
+      registrar('horasSemanales', 'Las horas por semana no pueden superar 168.')
+    }
+  }
+
+  if (modalidad === 'por_dias' || modalidad === 'por_horas') {
+    if (
+      contrato.diasSemana !== undefined &&
+      (contrato.diasSemana <= 0 || contrato.diasSemana > 7)
+    ) {
+      registrar('diasSemana', 'Los días por semana deben estar entre 1 y 7.')
+    }
+  }
+
+  if (modalidad === 'por_dias') {
+    if (contrato.horasPorDia !== undefined && contrato.horasPorDia <= 0) {
+      registrar('horasPorDia', 'Las horas por día deben ser mayores que cero.')
+    } else if ((contrato.horasPorDia ?? 0) > 24) {
+      registrar('horasPorDia', 'Las horas por día no pueden superar 24.')
+    }
+  }
+
+  if ((terminacion.horasPendientes ?? 0) < 0) {
+    registrar('horasPendientes', 'Las horas pendientes no pueden ser negativas.')
   }
 
   if (contrato.tipo === 'fijo') {
@@ -133,6 +187,7 @@ export function validarEntrada(
 
   if (
     !contrato.salarioEsMinimo &&
+    modalidad === 'completa' &&
     contrato.salarioBasico > 0 &&
     contrato.salarioBasico < parametros.smmlv
   ) {
@@ -141,8 +196,18 @@ export function validarEntrada(
     )
   }
 
+  if (!contrato.salarioEsMinimo && modalidad === 'parcial' && contrato.salarioBasico > 0) {
+    const minimo = parametros.smmlv * factorJornada(contrato, parametros.anio)
+    if (contrato.salarioBasico < minimo) {
+      advertencias.push(
+        `El salario mensual es menor al mínimo proporcional de la jornada (${Math.round(minimo)}). Verifica el dato.`,
+      )
+    }
+  }
+
   if (
     !contrato.salarioEsMinimo &&
+    modalidad === 'completa' &&
     contrato.tipoSalario === 'integral' &&
     contrato.salarioBasico < parametros.smmlv * parametros.salarioIntegralSmmlv
   ) {

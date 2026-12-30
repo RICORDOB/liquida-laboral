@@ -8,6 +8,15 @@ import {
   sumarDias,
 } from './fechas'
 import { formatNumero } from './formato'
+import {
+  diasSemanaEfectivos,
+  esPagoPorTarifa,
+  factorAuxilioJornada,
+  factorJornada,
+  minimoProporcional,
+  modalidadDe,
+  salarioMensualEquivalente,
+} from './jornada'
 import { ANIOS_DISPONIBLES, getParametros } from './parametros'
 import type {
   Concepto,
@@ -77,21 +86,21 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
 
   const aniosEquivalentes = diasTotales / 360
   const salarioEsMinimo = contrato.salarioEsMinimo
-  const esIntegral = contrato.tipoSalario === 'integral' && !salarioEsMinimo
+  const modalidad = modalidadDe(contrato)
+  const esPorTarifa = esPagoPorTarifa(modalidad)
+  const factorAuxilio = factorAuxilioJornada(contrato)
+  const esIntegral =
+    contrato.tipoSalario === 'integral' && !salarioEsMinimo && modalidad === 'completa'
 
   const anioRetiro = anioDe(contrato.fechaRetiro)
   const parametrosRetiro = getParametros(anioRetiro)
 
-  // Salario ordinario "final": el vigente al momento del retiro. Es la base de
-  // vacaciones, indemnización y salarios pendientes. En salario mínimo se usa el
-  // SMMLV del año de retiro; las prestaciones se segmentan por año/semestre.
-  const salarioVariable =
-    contrato.tipoSalario === 'variable' && !salarioEsMinimo
-      ? Math.max(0, contrato.promedioVariable)
-      : 0
-  const salarioOrdinario = salarioEsMinimo
-    ? parametrosRetiro.smmlv
-    : Math.max(0, contrato.salarioBasico) + salarioVariable
+  // Salario ordinario "final": el vigente al momento del retiro, expresado como
+  // salario mensual equivalente. Es la base de vacaciones, indemnización y
+  // salarios pendientes. En salario mínimo se usa el SMMLV del año de retiro
+  // (proporcional a la jornada si es parcial o por tarifa); las prestaciones se
+  // segmentan por año/semestre.
+  const salarioOrdinario = salarioMensualEquivalente(contrato, parametrosRetiro)
 
   if (salarioEsMinimo && contrato.tipoSalario === 'integral') {
     advertencias.push(
@@ -99,13 +108,54 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
     )
   }
 
-  if (!salarioEsMinimo && salarioOrdinario <= 0) {
-    throw new Error('El salario debe ser mayor que cero.')
+  if (contrato.tipoSalario === 'integral' && !salarioEsMinimo && modalidad !== 'completa') {
+    advertencias.push(
+      'El salario integral solo aplica a tiempo completo. Se liquidó como salario ordinario según la jornada.',
+    )
   }
 
-  if (!salarioEsMinimo && salarioOrdinario < parametros.smmlv) {
+  if (!salarioEsMinimo && salarioOrdinario <= 0) {
+    throw new Error('El salario o la tarifa debe ser mayor que cero.')
+  }
+
+  if (!salarioEsMinimo) {
+    if (modalidad === 'completa' && salarioOrdinario < parametros.smmlv) {
+      advertencias.push(
+        `El salario ingresado (${formatNumero(salarioOrdinario)}) está por debajo del SMMLV ${parametros.anio}. Verifica el dato.`,
+      )
+    } else if (modalidad === 'parcial') {
+      const minimo = parametros.smmlv * factorJornada(contrato, parametros.anio)
+      if (salarioOrdinario < minimo) {
+        advertencias.push(
+          `El salario mensual (${formatNumero(salarioOrdinario)}) está por debajo del mínimo proporcional de la jornada (${formatNumero(minimo)}). Verifica el dato.`,
+        )
+      }
+    } else if (modalidad === 'por_dias') {
+      const minimo = minimoProporcional(contrato, parametros).dia
+      if ((contrato.valorDia ?? 0) < minimo) {
+        advertencias.push(
+          `El valor del día (${formatNumero(contrato.valorDia ?? 0)}) está por debajo del mínimo proporcional (${formatNumero(minimo)} por día). Verifica el dato.`,
+        )
+      }
+    } else if (modalidad === 'por_horas') {
+      const minimo = minimoProporcional(contrato, parametros).hora
+      if ((contrato.valorHora ?? 0) < minimo) {
+        advertencias.push(
+          `El valor de la hora (${formatNumero(contrato.valorHora ?? 0)}) está por debajo del mínimo proporcional (${formatNumero(minimo)} por hora). Verifica el dato.`,
+        )
+      }
+    }
+  }
+
+  if (esPorTarifa && contrato.tipoSalario === 'variable' && contrato.promedioVariable > 0) {
     advertencias.push(
-      `El salario ingresado (${formatNumero(salarioOrdinario)}) está por debajo del SMMLV ${parametros.anio}. Verifica el dato.`,
+      'En pago por días u horas el salario se calcula con la tarifa; se ignoró el promedio variable.',
+    )
+  }
+
+  if (modalidad !== 'completa') {
+    advertencias.push(
+      'Jornada parcial o pago por días/horas: los aportes a seguridad social tienen reglas propias (base mínima de un SMMLV si trabaja todo el mes; cotización por semanas si labora días sueltos) y no se calculan en esta herramienta.',
     )
   }
 
@@ -137,11 +187,10 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
     contrato.recibeAuxilioTransporte &&
     (salarioEsMinimo ||
       salarioOrdinario <= parametros.smmlv * parametros.topeAuxilioSmmlv)
-  const auxilio = auxilioAplica
-    ? salarioEsMinimo
-      ? parametrosRetiro.auxilioTransporte
-      : parametros.auxilioTransporte
-    : 0
+  const auxilioCompleto = salarioEsMinimo
+    ? parametrosRetiro.auxilioTransporte
+    : parametros.auxilioTransporte
+  const auxilio = auxilioAplica ? r0(auxilioCompleto * factorAuxilio) : 0
 
   if (!contrato.recibeAuxilioTransporte) {
     advertencias.push(
@@ -212,9 +261,18 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
   // no supera el tope de ese año.
   const auxilioPorAnio = (anio: number): number => {
     if (!contrato.recibeAuxilioTransporte) return 0
-    if (salarioEsMinimo) return getParametros(anio).auxilioTransporte
     const p = getParametros(anio)
-    return salarioOrdinario <= p.smmlv * p.topeAuxilioSmmlv ? p.auxilioTransporte : 0
+    if (!salarioEsMinimo && salarioOrdinario > p.smmlv * p.topeAuxilioSmmlv) return 0
+    return r0(p.auxilioTransporte * factorAuxilio)
+  }
+
+  // Salario mensual de referencia para un año: en salario mínimo es el SMMLV
+  // de ese año (proporcional a la jornada si no es tiempo completo).
+  const salarioAnio = (anio: number): number => {
+    const p = getParametros(anio)
+    return salarioEsMinimo
+      ? Math.round(p.smmlv * factorJornada(contrato, anio))
+      : salarioOrdinario
   }
 
   let cesantias = 0
@@ -226,13 +284,14 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
     for (const segmento of segmentosCesantias) {
       const p = getParametros(segmento.anio)
       const aux = auxilioPorAnio(segmento.anio)
-      const base = salarioEsMinimo ? p.smmlv + aux : salarioOrdinario + aux
+      const salarioSegmento = salarioAnio(segmento.anio)
+      const base = salarioSegmento + aux
       const ces = r0((base * segmento.dias) / 360)
       const int = r0((ces * segmento.dias * p.tasaInteresCesantias) / 360)
       cesantias += ces
       intereses += int
       detalleCesantias.push(
-        `${segmento.anio}: (${formatNumero(salarioEsMinimo ? p.smmlv : salarioOrdinario)} + ${formatNumero(aux)}) × ${segmento.dias} días = ${formatNumero(ces)}`,
+        `${segmento.anio}: (${formatNumero(salarioSegmento)} + ${formatNumero(aux)}) × ${segmento.dias} días = ${formatNumero(ces)}`,
       )
     }
   }
@@ -352,13 +411,13 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
 
   if (!esIntegral && diasPrima > 0) {
     for (const segmento of segmentosPrima) {
-      const p = getParametros(segmento.anio)
       const aux = auxilioPorAnio(segmento.anio)
-      const base = salarioEsMinimo ? p.smmlv + aux : salarioOrdinario + aux
+      const salarioSegmento = salarioAnio(segmento.anio)
+      const base = salarioSegmento + aux
       const valor = r0((base * segmento.dias) / 360)
       prima += valor
       detallePrima.push(
-        `${segmento.anio}: (${formatNumero(salarioEsMinimo ? p.smmlv : salarioOrdinario)} + ${formatNumero(aux)}) × ${segmento.dias} días = ${formatNumero(valor)}`,
+        `${segmento.anio}: (${formatNumero(salarioSegmento)} + ${formatNumero(aux)}) × ${segmento.dias} días = ${formatNumero(valor)}`,
       )
     }
   }
@@ -504,34 +563,81 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
   // Salario y auxilio pendientes
   // ---------------------------------------------------------------------------
   const diasSalarioPendiente = Math.max(0, terminacion.diasSalarioPendiente)
+  const horasPendientes = Math.max(0, terminacion.horasPendientes ?? 0)
+  const minimosRetiro = minimoProporcional(contrato, parametrosRetiro)
   let salarioPendiente = 0
+  // Días equivalentes del pendiente para prorratear el auxilio de transporte.
+  let diasAuxilioPendiente = diasSalarioPendiente
 
-  if (diasSalarioPendiente > 0) {
-    salarioPendiente = r0((salarioOrdinario / 30) * diasSalarioPendiente)
-    conceptos.push({
-      id: 'salario_pendiente',
-      nombre: 'Salario pendiente',
-      categoria: 'salario',
-      base: salarioOrdinario,
-      dias: diasSalarioPendiente,
-      formula: `(${formatNumero(salarioOrdinario)} / 30) × ${diasSalarioPendiente}`,
-      valor: salarioPendiente,
-      norma: 'Art. 127 CST',
-    })
-
-    if (auxilioAplica) {
+  if (modalidad === 'por_horas') {
+    if (diasSalarioPendiente > 0) {
+      advertencias.push(
+        'En pago por horas el salario pendiente se liquida con las horas pendientes; se ignoraron los días de salario pendiente ingresados.',
+      )
+    }
+    if (horasPendientes > 0) {
+      const tarifaHora = salarioEsMinimo
+        ? minimosRetiro.hora
+        : Math.max(0, contrato.valorHora ?? 0)
+      salarioPendiente = r0(tarifaHora * horasPendientes)
       conceptos.push({
-        id: 'auxilio_pendiente',
-        nombre: 'Auxilio de transporte pendiente',
+        id: 'salario_pendiente',
+        nombre: 'Salario pendiente por horas',
         categoria: 'salario',
-        base: auxilio,
+        base: tarifaHora,
+        dias: horasPendientes,
+        unidad: 'horas',
+        formula: `${formatNumero(tarifaHora)} × ${horasPendientes} horas`,
+        valor: salarioPendiente,
+        norma: 'Art. 127 CST',
+      })
+      const horasDia =
+        Math.max(0, contrato.horasSemanales ?? 0) / Math.max(1, diasSemanaEfectivos(contrato))
+      diasAuxilioPendiente = horasDia > 0 ? Number((horasPendientes / horasDia).toFixed(2)) : 0
+    }
+  } else if (diasSalarioPendiente > 0) {
+    if (modalidad === 'por_dias') {
+      const tarifaDia = salarioEsMinimo
+        ? minimosRetiro.dia
+        : Math.max(0, contrato.valorDia ?? 0)
+      salarioPendiente = r0(tarifaDia * diasSalarioPendiente)
+      conceptos.push({
+        id: 'salario_pendiente',
+        nombre: 'Salario pendiente',
+        categoria: 'salario',
+        base: tarifaDia,
         dias: diasSalarioPendiente,
-        formula: `(${formatNumero(auxilio)} / 30) × ${diasSalarioPendiente}`,
-        valor: r0((auxilio / 30) * diasSalarioPendiente),
-        norma: 'Ley 15 de 1959; Art. 128 CST',
-        nota: 'No es salario y no tiene deducciones de seguridad social.',
+        formula: `${formatNumero(tarifaDia)} × ${diasSalarioPendiente} días`,
+        valor: salarioPendiente,
+        norma: 'Art. 127 CST',
+      })
+    } else {
+      salarioPendiente = r0((salarioOrdinario / 30) * diasSalarioPendiente)
+      conceptos.push({
+        id: 'salario_pendiente',
+        nombre: 'Salario pendiente',
+        categoria: 'salario',
+        base: salarioOrdinario,
+        dias: diasSalarioPendiente,
+        formula: `(${formatNumero(salarioOrdinario)} / 30) × ${diasSalarioPendiente}`,
+        valor: salarioPendiente,
+        norma: 'Art. 127 CST',
       })
     }
+  }
+
+  if (salarioPendiente > 0 && auxilioAplica && diasAuxilioPendiente > 0) {
+    conceptos.push({
+      id: 'auxilio_pendiente',
+      nombre: 'Auxilio de transporte pendiente',
+      categoria: 'salario',
+      base: auxilio,
+      dias: diasAuxilioPendiente,
+      formula: `(${formatNumero(auxilio)} / 30) × ${diasAuxilioPendiente}`,
+      valor: r0((auxilio / 30) * diasAuxilioPendiente),
+      norma: 'Ley 15 de 1959; Art. 128 CST',
+      nota: 'No es salario y no tiene deducciones de seguridad social.',
+    })
   }
 
   // ---------------------------------------------------------------------------

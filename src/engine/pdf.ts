@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { formatearFecha } from './fechas'
 import { formatCOP, formatDias } from './formato'
+import { resumenJornada } from './jornada'
 import type { ResultadoLiquidacion } from './types'
 import type { DatosEmpresa } from '../lib/empresa'
 
@@ -108,7 +109,18 @@ export function generarPDF(
     doc.text(linea, margen + anchoUtil / 2, 46 + indice * 4.5)
   })
 
+  const resumen = resumenJornada(entrada.contrato, parametros.anio)
   let y = 72
+  if (resumen) {
+    const lineasJornada = doc.splitTextToSize(`Jornada: ${resumen}`, anchoUtil) as string[]
+    doc.setFontSize(8)
+    lineasJornada.forEach((linea, indice) => {
+      doc.text(linea, margen, 67 + indice * 4)
+    })
+    y = 67 + lineasJornada.length * 4 + 4
+  }
+
+  const tieneHoras = resultado.conceptos.some((concepto) => concepto.unidad === 'horas')
 
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(9.5)
@@ -118,14 +130,25 @@ export function generarPDF(
 
   autoTable(doc, {
     startY: y,
-    head: [['Concepto', 'Base', 'Días', 'Fórmula', 'Valor', 'Norma']],
+    head: [
+      [
+        'Concepto',
+        'Base',
+        tieneHoras ? 'Días / Horas' : 'Días',
+        'Fórmula',
+        'Valor',
+        'Norma',
+      ],
+    ],
     body: resultado.conceptos.map((concepto) => [
       concepto.nombre +
         (concepto.detalle
           ? '\n' + concepto.detalle.map((linea) => `· ${linea}`).join('\n')
           : ''),
       formatCOP(concepto.base),
-      formatDias(concepto.dias),
+      concepto.unidad === 'horas'
+        ? `${formatDias(concepto.dias)} h`
+        : formatDias(concepto.dias),
       concepto.formula,
       formatCOP(concepto.valor),
       concepto.norma,
@@ -150,8 +173,8 @@ export function generarPDF(
     columnStyles: {
       0: { cellWidth: 42 },
       1: { cellWidth: 23, halign: 'right' },
-      2: { cellWidth: 12, halign: 'right' },
-      3: { cellWidth: 46 },
+      2: { cellWidth: 15, halign: 'right' },
+      3: { cellWidth: 43 },
       4: { cellWidth: 26, halign: 'right' },
       5: { cellWidth: 33 },
     },
