@@ -36,6 +36,21 @@ function proporcionImagen(doc: jsPDF, dataUrl: string): number {
   return 1
 }
 
+/**
+ * Resumen de jornada para el PDF: es un documento que se entrega al trabajador,
+ * así que se omite la etiqueta "mínimo proporcional" (la interfaz sí la muestra).
+ */
+export function resumenJornadaPdf(
+  contrato: ResultadoLiquidacion['entrada']['contrato'],
+  anio: number,
+): string | null {
+  const resumen = resumenJornada(contrato, anio)
+  if (!resumen) return null
+  return resumen
+    .replace(' · salario mínimo proporcional', '')
+    .replace(': mínimo proporcional · ', ': ')
+}
+
 export function generarPDF(
   resultado: ResultadoLiquidacion,
   empresa?: DatosEmpresa | null,
@@ -109,7 +124,7 @@ export function generarPDF(
     doc.text(linea, margen + anchoUtil / 2, 46 + indice * 4.5)
   })
 
-  const resumen = resumenJornada(entrada.contrato, parametros.anio)
+  const resumen = resumenJornadaPdf(entrada.contrato, parametros.anio)
   let y = 72
   if (resumen) {
     const lineasJornada = doc.splitTextToSize(`Jornada: ${resumen}`, anchoUtil) as string[]

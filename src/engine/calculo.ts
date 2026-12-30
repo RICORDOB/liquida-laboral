@@ -780,6 +780,3 @@ export function calcularLiquidacion(entrada: EntradaLiquidacion): ResultadoLiqui
     advertencias,
   }
 }
-
-export const ADVERTENCIA_GENERAL =
-  'Herramienta de estimación. No cubre sector público, cesantías retroactivas anteriores a 1990, convenciones colectivas, salarios en especie ni casos con reglas especiales.'

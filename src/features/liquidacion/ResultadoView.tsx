@@ -1,6 +1,5 @@
 import { Icon } from '../../components/Icon'
 import { Alert, Badge, Button, Card } from '../../components/ui'
-import { ADVERTENCIA_GENERAL } from '../../engine/calculo'
 import writeXlsxFile from 'write-excel-file/browser'
 import { resultadosDatos } from '../../engine/xlsx'
 import { formatearFecha } from '../../engine/fechas'
@@ -372,14 +371,13 @@ export function ResultadoView({
       <div className="rounded-xl border border-slate-200 bg-white p-4 text-[11.5px] leading-relaxed text-slate-500">
         <p className="mb-1 flex items-center gap-1.5 font-medium text-slate-700">
           <Icon name="shield" size={13} />
-          Parámetros y alcance
+          Parámetros aplicados
         </p>
         <p>
           SMMLV {resultado.parametros.anio}: {formatCOP(resultado.parametros.smmlv)} ·
           Auxilio: {formatCOP(resultado.parametros.auxilioTransporte)} · UVT:{' '}
           {formatCOP(resultado.parametros.uvt)}. Fuente: {resultado.parametros.fuente}
         </p>
-        <p className="mt-2">{ADVERTENCIA_GENERAL}</p>
       </div>
     </div>
   )

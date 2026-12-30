@@ -117,4 +117,25 @@ test.describe('Liquidación individual', () => {
       page.getByText(/2\.739\.492/).filter({ visible: true }).first(),
     ).toBeVisible()
   })
+
+  test('mantiene las alertas en pantalla y no muestra el texto genérico de alcance', async ({
+    page,
+  }) => {
+    await page.getByLabel('Nombre completo').fill('Ana María Pérez')
+    await page.getByLabel('Fecha de ingreso').fill('2026-01-01')
+    await page.getByLabel('Fecha de retiro').fill('2026-12-31')
+    await page.getByRole('button', { name: 'Por horas' }).click()
+    await page.getByLabel('Valor de la hora').fill('8000')
+    await page.getByLabel('Horas por semana').fill('20')
+    await page.getByLabel('Días por semana').fill('5')
+    await calcular(page)
+
+    await expect(page.getByText('Liquidación calculada')).toBeVisible()
+    await expect(page.getByText('Advertencias del cálculo')).toBeVisible()
+    await expect(
+      page.getByText(/por debajo del mínimo proporcional/).filter({ visible: true }).first(),
+    ).toBeVisible()
+    await expect(page.getByText('Parámetros aplicados')).toBeVisible()
+    await expect(page.getByText(/No cubre sector público/)).toHaveCount(0)
+  })
 })
