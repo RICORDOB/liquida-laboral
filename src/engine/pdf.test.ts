@@ -84,6 +84,39 @@ describe('PDF de liquidación', () => {
       expect(textoPdf, `el PDF no debe contener "${prohibido}"`).not.toContain(prohibido)
     }
     expect(textoPdf).toContain('Ana Pérez')
+  })
+
+  it('omite la leyenda de parámetros en medio tiempo, por días y por horas', () => {
+    const casos: Array<Partial<EntradaLiquidacion['contrato']>> = [
+      { modalidadJornada: 'parcial', horasSemanales: 20, salarioBasico: 1_000_000 },
+      {
+        modalidadJornada: 'por_dias',
+        valorDia: 100_000,
+        diasSemana: 3,
+        horasPorDia: 8,
+      },
+      {
+        modalidadJornada: 'por_horas',
+        valorHora: 12_000,
+        horasSemanales: 20,
+        diasSemana: 5,
+      },
+    ]
+
+    for (const contrato of casos) {
+      const resultado = calcularLiquidacion(crearEntrada(contrato))
+      const textoPdf = generarPDF(resultado).output()
+      for (const prohibido of ['Parámetros aplicados', 'SMMLV', 'Fuente:', 'UVT']) {
+        expect(textoPdf, `el PDF no debe contener "${prohibido}"`).not.toContain(prohibido)
+      }
+      expect(textoPdf).toContain('Ana Pérez')
+    }
+  })
+
+  it('mantiene la leyenda de parámetros en tiempo completo', () => {
+    const resultado = calcularLiquidacion(crearEntrada())
+    const textoPdf = generarPDF(resultado).output()
     expect(textoPdf).toContain('Parámetros aplicados')
+    expect(textoPdf).toContain('SMMLV 2026')
   })
 })

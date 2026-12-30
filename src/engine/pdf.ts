@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { formatearFecha } from './fechas'
 import { formatCOP, formatDias } from './formato'
-import { resumenJornada } from './jornada'
+import { modalidadDe, resumenJornada } from './jornada'
 import type { ResultadoLiquidacion } from './types'
 import type { DatosEmpresa } from '../lib/empresa'
 
@@ -109,12 +109,15 @@ export function generarPDF(
     `Días liquidados: ${resultado.diasTotales} (${formatDias(resultado.aniosEquivalentes)} años)`,
   ]
 
+  // La leyenda de parámetros (SMMLV, auxilio, UVT y fuente) solo se imprime
+  // en tiempo completo; en medio tiempo, por días y por horas se omite.
+  const incluirParametros = modalidadDe(entrada.contrato) === 'completa'
   const datosDerecha = [
     `Salario base: ${formatCOP(resultado.salarioOrdinario)}`,
     `Auxilio de transporte: ${formatCOP(resultado.auxilio)}`,
     `Tipo de salario: ${entrada.contrato.tipoSalario}`,
     `Motivo: ${entrada.terminacion.motivo.replace(/_/g, ' ')}`,
-    `SMMLV ${parametros.anio}: ${formatCOP(parametros.smmlv)}`,
+    ...(incluirParametros ? [`SMMLV ${parametros.anio}: ${formatCOP(parametros.smmlv)}`] : []),
   ]
 
   datosIzquierda.forEach((linea, indice) => {
@@ -271,24 +274,26 @@ export function generarPDF(
 
   y += 33
 
-  if (y > 250) {
-    doc.addPage()
-    y = 20
-  }
+  if (incluirParametros) {
+    if (y > 250) {
+      doc.addPage()
+      y = 20
+    }
 
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(8)
-  doc.setTextColor(...SLATE)
-  doc.text('Parámetros aplicados', margen, y)
-  y += 4
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(7)
-  doc.setTextColor(...MUTED)
-  const parametrosTexto = `SMMLV ${parametros.anio}: ${formatCOP(
-    parametros.smmlv,
-  )} · Auxilio: ${formatCOP(parametros.auxilioTransporte)} · Fuente: ${parametros.fuente}`
-  doc.text(doc.splitTextToSize(parametrosTexto, anchoUtil), margen, y)
-  y += 8
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8)
+    doc.setTextColor(...SLATE)
+    doc.text('Parámetros aplicados', margen, y)
+    y += 4
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7)
+    doc.setTextColor(...MUTED)
+    const parametrosTexto = `SMMLV ${parametros.anio}: ${formatCOP(
+      parametros.smmlv,
+    )} · Auxilio: ${formatCOP(parametros.auxilioTransporte)} · Fuente: ${parametros.fuente}`
+    doc.text(doc.splitTextToSize(parametrosTexto, anchoUtil), margen, y)
+    y += 8
+  }
 
   if (
     empresa &&

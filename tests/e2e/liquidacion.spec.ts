@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 import { CASO_VALIDO, calcular, llenarFormularioValido, prepararApp } from './helpers'
 
 test.describe('Liquidación individual', () => {
@@ -137,5 +138,30 @@ test.describe('Liquidación individual', () => {
     ).toBeVisible()
     await expect(page.getByText('Parámetros aplicados')).toBeVisible()
     await expect(page.getByText(/No cubre sector público/)).toHaveCount(0)
+  })
+
+  test('el PDF de un caso por días no incluye la leyenda de parámetros aplicados', async ({
+    page,
+  }) => {
+    await page.getByLabel('Nombre completo').fill('Andrés Cárdenas')
+    await page.getByLabel('Fecha de ingreso').fill('2026-01-01')
+    await page.getByLabel('Fecha de retiro').fill('2026-12-31')
+    await page.getByRole('button', { name: 'Por días' }).click()
+    await page.getByLabel('Valor del día').fill('100000')
+    await page.getByLabel('Días por semana').fill('3')
+    await page.getByLabel('Horas por día').fill('8')
+    await calcular(page)
+    await expect(page.getByText('Liquidación calculada')).toBeVisible()
+
+    const descarga = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Descargar PDF' }).click()
+    const archivo = await descarga
+    const ruta = await archivo.path()
+    expect(ruta).not.toBeNull()
+    const textoPdf = (await readFile(ruta as string)).toString('latin1')
+    expect(textoPdf).toContain('Andrés Cárdenas')
+    expect(textoPdf).not.toContain('Parámetros aplicados')
+    expect(textoPdf).not.toContain('SMMLV')
+    expect(textoPdf).not.toContain('Fuente:')
   })
 })
